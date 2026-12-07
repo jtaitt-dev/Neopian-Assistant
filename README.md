@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/jtaitt-dev/Neopian-Assistant/actions/workflows/ci.yml"><img src="https://github.com/jtaitt-dev/Neopian-Assistant/actions/workflows/ci.yml/badge.svg" alt="Build and verification status"></a>
-  <img src="https://img.shields.io/badge/version-7.14.0-2563eb" alt="Version 7.14.0">
+  <img src="https://img.shields.io/badge/version-7.14.1-2563eb" alt="Version 7.14.1">
   <img src="https://img.shields.io/badge/Chrome-114%2B-0b1f3a" alt="Chrome 114 or later">
 </p>
 
@@ -56,7 +56,7 @@ data is shown._
 | **Dailies**      | Search your routines, filter by availability, organize groups, and track cooldowns. Opening a page and marking a claim are separate actions.                                         | Supported Neopets pages                                                            |
 | **Auto Pricing** | Scan Shop Wizard prices, compare current and suggested prices, select changes, and review the exact plan before an update.                                                           | [Your shop stock](https://www.neopets.com/market.phtml?type=your)                  |
 | **MS Autobuy**   | Monitor up to **100 exact item names** at Kauvara's Magic Shop. Dry runs review one listing; live mode requires the official human verification before one exact listed-price offer. | [Kauvara's Magic Shop](https://www.neopets.com/objects.phtml?type=shop&obj_type=2) |
-| **SW Autobuy**   | Follow up to **10 exact item names**, inspect matched listings, and review one item against your configured price ceiling.                                                           | [Shop Wizard](https://www.neopets.com/market.phtml?type=wizard)                    |
+| **SW Autobuy**   | Follow up to **10 exact item names**, inspect matched listings, and review one item against your configured price ceiling.                                                           | [Shop Wizard](https://www.neopets.com/shops/wizard.phtml)                          |
 
 All shop tools begin in **dry-run mode**. MS Autobuy and SW Autobuy are disabled by default. MS
 Autobuy uses the exact listed price and has no user-configured price ceiling; SW Autobuy uses your
@@ -117,12 +117,13 @@ submits a shop update.
    package is published, follow [Build from source](#build-from-source).
 2. Open `chrome://extensions/` and turn on **Developer mode**.
 3. Select **Load unpacked** and choose the extracted folder containing `manifest.json`.
-4. Reload an open Neopets page and use the toolbar popup to **Open dashboard**.
-5. Open **Settings** to choose your theme and density. Start with dailies and dry runs before
-   enabling any authorized live shop workflow.
+4. Reload an open Neopets page and use the toolbar popup to **Open dashboard**. The dashboard starts
+   on the relevant tool when opening a supported shop page.
+5. Open **Settings** to choose your theme and density. Leave live shop workflows off unless you have
+   explicit authorization from Neopets for that specific workflow.
 
 The ZIP is an unpacked extension package, not a signed Chrome Web Store installation. The current
-source and generated package version is **7.14.0**.
+source and generated package version is **7.14.1**.
 
 ### Build from source
 
@@ -136,7 +137,7 @@ npm run verify
 npm run package
 ```
 
-Load `dist/` in Chrome, or extract `release/neopian-assistant-7.14.0.zip` and load that folder.
+Load `dist/` in Chrome, or extract `release/neopian-assistant-7.14.1.zip` and load that folder.
 After changing source, rebuild, reload the extension in `chrome://extensions/`, then reload the
 Neopets page. Use `npm run dev` for automatic rebuilds during development.
 

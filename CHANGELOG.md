@@ -2,6 +2,16 @@
 
 All notable project changes are documented here.
 
+## 7.14.1
+
+- Restore the dashboard and its listeners when returning with Chrome Back or Forward. Restore reads
+  current settings, preserves the selected section and a manually closed panel, and does not replay
+  purchase startup logic.
+- Open the matching tool on shop stock, Shop Wizard, and Kauvara pages. Correct the Shop Wizard link
+  in the README.
+- Saving from the popup or settings no longer writes back stale daily history from when that screen
+  opened. Settings also preserve the dashboard’s saved position and size.
+
 ## 7.14.0 — 2026-09-29
 
 ### Changed

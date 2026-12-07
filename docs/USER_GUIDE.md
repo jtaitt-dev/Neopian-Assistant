@@ -1,6 +1,6 @@
 # User guide
 
-Detailed workflows and technical reference for Neopian Assistant **7.14.0**.
+Detailed workflows and technical reference for Neopian Assistant **7.14.1**.
 
 [Back to the product overview](../README.md)
 
@@ -184,7 +184,7 @@ Dry run is the safe starting point for every shop workflow:
 ## Install from a release package
 
 1. Obtain a published ZIP from the GitHub release assets, or build the current source version
-   locally to generate `release/neopian-assistant-7.14.0.zip`.
+   locally to generate `release/neopian-assistant-7.14.1.zip`.
 2. Extract the archive to a permanent local folder.
 3. Open `chrome://extensions/` in Chrome.
 4. Enable **Developer mode**.

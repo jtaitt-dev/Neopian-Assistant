@@ -8,6 +8,7 @@ import {
   migrateLegacyData,
   sanitizeAppData,
   saveAppData,
+  updateSettings,
 } from "../shared/storage.js";
 import { isPlainObject } from "../shared/validation.js";
 
@@ -126,29 +127,31 @@ function populateControls() {
 }
 
 function collectControls() {
-  data.settings.enabled = controls.enabled.checked;
-  data.settings.theme = controls.theme.value;
-  data.settings.density = controls.density.value;
-  data.settings.dailiesEnabled = controls.dailiesEnabled.checked;
-  data.settings.autoPricing.enabled = controls.pricingEnabled.checked;
-  data.settings.autoPricing.dryRun = controls.dryRun.checked;
-  data.settings.autoPricing.rule = controls.pricingRule.value;
-  data.settings.autoPricing.amount = Number.parseInt(controls.pricingAmount.value, 10);
-  data.settings.autoPricing.floor = Number.parseInt(controls.pricingFloor.value, 10);
-  data.settings.autoPricing.maxItems = Number.parseInt(controls.pricingMaxItems.value, 10);
-  data.settings.autoPricing.requestIntervalMs =
+  const settings = structuredClone(data.settings);
+  settings.enabled = controls.enabled.checked;
+  settings.theme = controls.theme.value;
+  settings.density = controls.density.value;
+  settings.dailiesEnabled = controls.dailiesEnabled.checked;
+  settings.autoPricing.enabled = controls.pricingEnabled.checked;
+  settings.autoPricing.dryRun = controls.dryRun.checked;
+  settings.autoPricing.rule = controls.pricingRule.value;
+  settings.autoPricing.amount = Number.parseInt(controls.pricingAmount.value, 10);
+  settings.autoPricing.floor = Number.parseInt(controls.pricingFloor.value, 10);
+  settings.autoPricing.maxItems = Number.parseInt(controls.pricingMaxItems.value, 10);
+  settings.autoPricing.requestIntervalMs =
     Number.parseInt(controls.pricingInterval.value, 10) * 1000;
-  data.settings.autoBuy.enabled = controls.buyingEnabled.checked;
-  data.settings.autoBuy.dryRun = controls.buyingDryRun.checked;
-  data.settings.autoBuy.maximumPrice = Number.parseInt(controls.buyingMaximumPrice.value, 10);
-  data.settings.autoBuy.watchlist = controls.buyingWatchlist.value.split(/\r?\n/);
-  data.settings.autoBuy.requestIntervalMs =
-    Number.parseInt(controls.buyingInterval.value, 10) * 1000;
-  data.settings.mainShopBuy.enabled = controls.mainShopEnabled.checked;
-  data.settings.mainShopBuy.dryRun = controls.mainShopDryRun.checked;
-  data.settings.mainShopBuy.requestIntervalMs =
+  settings.autoBuy.enabled = controls.buyingEnabled.checked;
+  settings.autoBuy.dryRun = controls.buyingDryRun.checked;
+  settings.autoBuy.maximumPrice = Number.parseInt(controls.buyingMaximumPrice.value, 10);
+  settings.autoBuy.watchlist = controls.buyingWatchlist.value.split(/\r?\n/);
+  settings.autoBuy.requestIntervalMs = Number.parseInt(controls.buyingInterval.value, 10) * 1000;
+  settings.mainShopBuy.enabled = controls.mainShopEnabled.checked;
+  settings.mainShopBuy.dryRun = controls.mainShopDryRun.checked;
+  settings.mainShopBuy.requestIntervalMs =
     Number.parseInt(controls.mainShopInterval.value, 10) * 1000;
-  data.settings.mainShopBuy.watchlist = controls.mainShopWatchlist.value.split(/\r?\n/);
+  settings.mainShopBuy.watchlist = controls.mainShopWatchlist.value.split(/\r?\n/);
+  delete settings.panel; // Panel geometry is owned by the dashboard.
+  return settings;
 }
 
 async function save() {
@@ -179,8 +182,7 @@ async function save() {
   }
   await saveState.save(
     async () => {
-      collectControls();
-      const result = await saveAppData(data);
+      const result = await updateSettings(collectControls());
       data = result;
       return result;
     },
