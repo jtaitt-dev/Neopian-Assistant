@@ -1,85 +1,136 @@
 import { STORAGE_KEYS } from "../shared/constants.js";
-import { areAppDataEquivalent, loadAppData } from "../shared/storage.js";
+import { areAppDataEquivalent, loadAppData, sanitizeAppData } from "../shared/storage.js";
+import { dashboardSectionForUrl } from "../shared/dashboard-context.js";
 import { isKauvaraHaggleUrl, isKauvaraMagicShopUrl } from "../shared/validation.js";
 import { NeopianAssistantApp } from "./app.js";
 import { claimInitialization, releaseInitialization } from "./lifecycle.js";
 import { continueMainShopPurchase } from "./main-shop-purchase-flow.js";
 
-async function initialize() {
-  if (!claimInitialization()) return;
+export function startDashboard({
+  page = window,
+  extension = chrome,
+  load = loadAppData,
+  createApp = (data) => new NeopianAssistantApp(data),
+  resumePurchase = continueMainShopPurchase,
+} = {}) {
+  if (!claimInitialization(page)) return;
   let app = null;
-  try {
-    const data = await loadAppData();
-    if (data.settings.enabled) {
-      app = new NeopianAssistantApp(data);
-      app.mount();
-      if (isKauvaraMagicShopUrl(window.location.href) || isKauvaraHaggleUrl(window.location.href)) {
-        void continueMainShopPurchase().catch(() => {
-          console.warn("Neopian Assistant could not resume the pending MS Autobuy purchase.");
-        });
-      }
-    }
-  } catch {
-    console.warn("Neopian Assistant could not initialize on this page.");
-  }
+  let section = dashboardSectionForUrl(page.location?.href);
+  let manuallyClosed = false;
+  let generation = 0;
+  let listening = false;
+  let activation = 0;
 
-  const handleStorageChange = async (changes, areaName) => {
+  const unmount = () => {
+    if (!app) return;
+    manuallyClosed = app.closedForPage;
+    section = app.activeTab;
+    app.cleanup();
+    app.root?.remove();
+    app = null;
+  };
+
+  const apply = (data) => {
+    if (app && areAppDataEquivalent(data, app.data)) return;
+    unmount();
+    if (!data.settings.enabled) return;
+    app = createApp(data);
+    app.activeTab = section;
+    app.closedForPage = manuallyClosed;
+    if (!manuallyClosed) app.mount();
+  };
+
+  const handleStorageChange = (changes, areaName) => {
     if (areaName !== "local" || !changes[STORAGE_KEYS.data]) return;
-    if (app && areAppDataEquivalent(changes[STORAGE_KEYS.data].newValue, app.data)) {
-      return;
-    }
+    ++generation; // A newer event must win over a pending initial or restoration read.
     try {
-      const data = await loadAppData();
-      app?.cleanup();
-      app?.root?.remove();
-      app = null;
-      if (data.settings.enabled) {
-        app = new NeopianAssistantApp(data);
-        app.mount();
-      }
+      apply(sanitizeAppData(changes[STORAGE_KEYS.data].newValue));
     } catch {
       console.warn("Neopian Assistant could not apply updated settings.");
     }
   };
-  chrome.storage.onChanged.addListener(handleStorageChange);
 
   const handleRuntimeMessage = (message, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || message?.type !== "ui.focusDashboard") return false;
-    if (!app?.root) {
+    if (sender.id !== extension.runtime.id || message?.type !== "ui.focusDashboard") return false;
+    if (!app) {
       sendResponse({ ok: false });
       return false;
     }
-    if (app.root.isConnected === false) {
-      app.closedForPage = false;
-      app.mount();
+    try {
+      if (!app.root?.isConnected) {
+        manuallyClosed = false;
+        app.closedForPage = false;
+        app.mount();
+      }
+      if (app.data.settings.panel.minimized) {
+        void app.toggleMinimized().catch(() => {
+          app?.announce("The expanded state could not be saved.", "error");
+        });
+      }
+      app.root.focus({ preventScroll: true });
+      if (!page.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        app.root.animate?.(
+          [
+            { boxShadow: "0 18px 52px rgb(15 23 42 / 22%)" },
+            { boxShadow: "0 0 0 4px rgb(37 99 235 / 32%), 0 18px 52px rgb(15 23 42 / 22%)" },
+            { boxShadow: "0 18px 52px rgb(15 23 42 / 22%)" },
+          ],
+          { duration: 500 },
+        );
+      }
+      sendResponse({ ok: true });
+    } catch {
+      sendResponse({ ok: false });
     }
-    if (app.data.settings.panel.minimized) void app.toggleMinimized();
-    app.root.focus({ preventScroll: true });
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      app.root.animate(
-        [
-          { boxShadow: "0 18px 52px rgb(15 23 42 / 22%)" },
-          { boxShadow: "0 0 0 4px rgb(37 99 235 / 32%), 0 18px 52px rgb(15 23 42 / 22%)" },
-          { boxShadow: "0 18px 52px rgb(15 23 42 / 22%)" },
-        ],
-        { duration: 500 },
-      );
-    }
-    sendResponse({ ok: true });
     return false;
   };
-  chrome.runtime.onMessage.addListener(handleRuntimeMessage);
 
-  window.addEventListener(
-    "pagehide",
-    () => {
-      chrome.storage.onChanged.removeListener(handleStorageChange);
-      chrome.runtime.onMessage.removeListener(handleRuntimeMessage);
-      app?.cleanup();
-      releaseInitialization();
-    },
-    { once: true },
-  );
+  async function activate({ initial = false } = {}) {
+    if (listening) return;
+    listening = true;
+    extension.storage.onChanged.addListener(handleStorageChange);
+    extension.runtime.onMessage.addListener(handleRuntimeMessage);
+    const currentActivation = ++activation;
+    const version = ++generation;
+    try {
+      const data = await load();
+      if (!listening || currentActivation !== activation) return;
+      if (version === generation) apply(data);
+      const url = page.location?.href;
+      if (
+        initial &&
+        app?.data.settings.enabled &&
+        (isKauvaraMagicShopUrl(url) || isKauvaraHaggleUrl(url))
+      ) {
+        void resumePurchase().catch(() => {
+          console.warn("Neopian Assistant could not resume the pending MS Autobuy purchase.");
+        });
+      }
+    } catch {
+      if (listening && currentActivation === activation && version === generation) {
+        console.warn("Neopian Assistant could not initialize on this page.");
+      }
+    }
+  }
+
+  const handlePageShow = (event) => {
+    if (event.persisted) void activate();
+  };
+  const handlePageHide = (event) => {
+    ++generation;
+    listening = false;
+    extension.storage.onChanged.removeListener(handleStorageChange);
+    extension.runtime.onMessage.removeListener(handleRuntimeMessage);
+    unmount();
+    if (!event.persisted) {
+      page.removeEventListener("pagehide", handlePageHide);
+      page.removeEventListener("pageshow", handlePageShow);
+      releaseInitialization(page);
+    }
+  };
+  page.addEventListener("pagehide", handlePageHide);
+  page.addEventListener("pageshow", handlePageShow);
+  void activate({ initial: true });
 }
 
-void initialize();
+if (typeof window !== "undefined" && typeof chrome !== "undefined") startDashboard();

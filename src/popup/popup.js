@@ -1,24 +1,19 @@
 import { applyAppearance } from "../shared/appearance.js";
 import { BRAND } from "../shared/constants.js";
 import { element, icon, setStatus } from "../shared/dom.js";
-import { loadAppData, saveAppData } from "../shared/storage.js";
-import {
-  isAllowedNeopetsPageUrl,
-  isOwnShopStockUrl,
-  isKauvaraMagicShopUrl,
-  isShopWizardUrl,
-} from "../shared/validation.js";
+import { loadAppData, updateSettings } from "../shared/storage.js";
+import { dashboardSectionForUrl } from "../shared/dashboard-context.js";
+import { isAllowedNeopetsPageUrl, isOwnShopStockUrl } from "../shared/validation.js";
 
 export function describePage(url, settings) {
   if (typeof url !== "string" || !isAllowedNeopetsPageUrl(url))
     return "Open Neopets to use your companion.";
-  const feature = isKauvaraMagicShopUrl(url)
-    ? ["Kauvara’s Magic Shop", "MS Autobuy", settings.mainShopBuy.enabled]
-    : isOwnShopStockUrl(url)
-      ? ["Your shop stock", "Auto Pricing", settings.autoPricing.enabled]
-      : isShopWizardUrl(url)
-        ? ["Shop Wizard", "SW Autobuy", settings.autoBuy.enabled]
-        : ["Neopets", "Dailies", settings.dailiesEnabled];
+  const feature = {
+    mainShop: ["Kauvara’s Magic Shop", "MS Autobuy", settings.mainShopBuy.enabled],
+    pricing: ["Your shop stock", "Auto Pricing", settings.autoPricing.enabled],
+    buying: ["Shop Wizard", "SW Autobuy", settings.autoBuy.enabled],
+    dailies: ["Neopets", "Dailies", settings.dailiesEnabled],
+  }[dashboardSectionForUrl(url)];
   return `${feature[0]} · ${feature[1]} ${!settings.enabled ? "paused while the extension is disabled" : feature[2] ? "available" : "disabled in settings"}.`;
 }
 
@@ -44,9 +39,10 @@ async function render() {
 
     enabled.addEventListener("change", async () => {
       enabled.disabled = true;
-      data.settings.enabled = enabled.checked;
+      const nextEnabled = enabled.checked;
       try {
-        await saveAppData(data);
+        const saved = await updateSettings({ enabled: nextEnabled });
+        data.settings = saved.settings;
         updateContext();
         setStatus(
           status,
@@ -54,8 +50,7 @@ async function render() {
           "success",
         );
       } catch {
-        enabled.checked = !enabled.checked;
-        data.settings.enabled = enabled.checked;
+        enabled.checked = data.settings.enabled;
         updateContext();
         setStatus(status, "The enabled setting could not be saved.", "error");
       } finally {
