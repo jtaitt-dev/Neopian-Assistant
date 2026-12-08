@@ -523,8 +523,11 @@ test("SW Autobuy finds a confirmed listing across all eight sections and purchas
       return { ok: true };
     };
     controller.openReviewDialog(candidate);
+    const closed = new Promise((resolve) =>
+      controller.dialog.addEventListener("close", resolve, { once: true }),
+    );
     await confirmDialog(document, "Buy one item");
-    await new Promise((resolve) => setImmediate(resolve));
+    await closed;
     assert.equal(wizardFetches, 8);
     assert.equal(messages.filter((type) => type === "shop.authorizePurchaseRecheck").length, 7);
     assert.equal(messages.filter((type) => type === "shop.purchaseItem").length, 1);
