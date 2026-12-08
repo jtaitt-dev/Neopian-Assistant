@@ -3,18 +3,17 @@ import { BRAND } from "../shared/constants.js";
 import { element, icon, setStatus } from "../shared/dom.js";
 import { loadAppData, updateSettings } from "../shared/storage.js";
 import { dashboardSectionForUrl } from "../shared/dashboard-context.js";
-import { isAllowedNeopetsPageUrl, isOwnShopStockUrl } from "../shared/validation.js";
+import { isAllowedNeopetsPageUrl } from "../shared/validation.js";
 
-export function describePage(url, settings) {
-  if (typeof url !== "string" || !isAllowedNeopetsPageUrl(url))
-    return "Open Neopets to use your companion.";
-  const feature = {
-    mainShop: ["Kauvara’s Magic Shop", "MS Autobuy", settings.mainShopBuy.enabled],
-    pricing: ["Your shop stock", "Auto Pricing", settings.autoPricing.enabled],
-    buying: ["Shop Wizard", "SW Autobuy", settings.autoBuy.enabled],
-    dailies: ["Neopets", "Dailies", settings.dailiesEnabled],
-  }[dashboardSectionForUrl(url)];
-  return `${feature[0]} · ${feature[1]} ${!settings.enabled ? "paused while the extension is disabled" : feature[2] ? "available" : "disabled in settings"}.`;
+function describePage(section, settings) {
+  if (!section) return ["Current page", "Open Neopets to get started", "Open Neopets"];
+  if (!settings.enabled) return ["Neopets", "Assistant is paused", "Enable assistant"];
+  return {
+    dailies: ["Neopets", "Your Dailies", "Open Dailies"],
+    mainShop: ["Kauvara’s Magic Shop", "Your watchlist", "Open watchlist"],
+    pricing: ["Your shop stock", "Auto Pricing", "Open Auto Pricing"],
+    buying: ["Shop Wizard", "Your watchlist", "Open watchlist"],
+  }[section];
 }
 
 async function getActiveTab() {
@@ -27,19 +26,18 @@ async function render() {
   try {
     const [data, tab] = await Promise.all([loadAppData(), getActiveTab()]);
     applyAppearance(document.documentElement, data.settings);
-    const supported = typeof tab?.url === "string" && isAllowedNeopetsPageUrl(tab.url);
-    const shopPage = typeof tab?.url === "string" && isOwnShopStockUrl(tab.url);
+    const section = isAllowedNeopetsPageUrl(tab?.url) ? dashboardSectionForUrl(tab.url) : null;
     const enabled = element("input", { type: "checkbox", checked: data.settings.enabled });
     const status = element("div", {
       className: "ui-status",
       role: "status",
       ariaLive: "polite",
-      text: "Neopian Assistant is ready.",
     });
 
-    enabled.addEventListener("change", async () => {
+    const saveEnabled = async (nextEnabled) => {
+      if (enabled.disabled) return;
       enabled.disabled = true;
-      const nextEnabled = enabled.checked;
+      primary.disabled = true;
       try {
         const saved = await updateSettings({ enabled: nextEnabled });
         data.settings = saved.settings;
@@ -50,27 +48,31 @@ async function render() {
           "success",
         );
       } catch {
-        enabled.checked = data.settings.enabled;
         updateContext();
         setStatus(status, "The enabled setting could not be saved.", "error");
       } finally {
         enabled.disabled = false;
+        primary.disabled = false;
       }
-    });
+    };
+    enabled.addEventListener("change", () => saveEnabled(enabled.checked));
 
-    const primary = element(
-      "button",
-      {
-        type: "button",
-        className: "ui-button ui-button--primary ui-button--wide",
-      },
-      [icon(supported ? "spark" : "external"), supported ? "Open dashboard" : "Open Neopets"],
-    );
+    const primary = element("button", {
+      type: "button",
+      className: "ui-button ui-button--primary ui-button--wide",
+    });
     primary.addEventListener("click", async () => {
+      if (section && !data.settings.enabled) {
+        await saveEnabled(true);
+        return;
+      }
       primary.disabled = true;
       try {
-        if (supported && Number.isInteger(tab.id)) {
-          const response = await chrome.tabs.sendMessage(tab.id, { type: "ui.focusDashboard" });
+        if (section && Number.isInteger(tab.id)) {
+          const response = await chrome.tabs.sendMessage(tab.id, {
+            type: "ui.focusDashboard",
+            section,
+          });
           if (!response?.ok) throw new Error("Dashboard unavailable");
           window.close();
         } else {
@@ -87,59 +89,38 @@ async function render() {
       "button",
       {
         type: "button",
-        className: "ui-button ui-button--secondary ui-button--wide",
+        className: "ui-button ui-button--secondary",
         onClick: () => chrome.runtime.openOptionsPage(),
       },
       [icon("gear"), "Settings"],
     );
-    const pageCopy = element("p", { text: describePage(tab?.url, data.settings) });
+    const pageCopy = element("p", { className: "popup-context" });
+    const taskHeading = element("h2");
+    const switchLabel = element("span", { className: "popup-power-label" });
     function updateContext() {
-      primary.disabled = supported && !data.settings.enabled;
-      primary.replaceChildren(
-        icon("external"),
-        supported
-          ? data.settings.enabled
-            ? "Open dashboard"
-            : "Enable above to open"
-          : "Open Neopets",
-      );
-      pageCopy.textContent = describePage(tab?.url, data.settings);
+      const [context, heading, action] = describePage(section, data.settings);
+      pageCopy.textContent = context;
+      taskHeading.textContent = heading;
+      primary.textContent = action;
+      enabled.checked = data.settings.enabled;
+      switchLabel.textContent = data.settings.enabled ? "Assistant on" : "Assistant off";
     }
     updateContext();
 
     app.replaceChildren(
       element("header", { className: "ui-brand" }, [
-        element("img", { src: "../icons/icon48.png", width: 48, height: 48, alt: "" }),
-        element("div", {}, [
-          element("h1", { text: BRAND.name }),
-          element("p", { text: "Smarter routines, one visit at a time" }),
-        ]),
+        element("img", { src: "../icons/icon32.png", width: 26, height: 26, alt: "" }),
+        element("h1", { text: BRAND.name }),
       ]),
-      element("section", { className: "popup-setting" }, [
-        element("div", {}, [
-          element("h2", { text: "Enabled" }),
-          element("p", { text: "Turn the extension on or off on all supported pages." }),
-        ]),
+      element("section", { className: "popup-task" }, [pageCopy, taskHeading, primary, status]),
+      element("div", { className: "popup-utilities" }, [
+        settingsButton,
         element("label", { className: "ui-switch", ariaLabel: "Enable Neopian Assistant" }, [
+          switchLabel,
           enabled,
           element("span", { className: "ui-switch__track" }),
         ]),
       ]),
-      element("section", { className: "popup-current" }, [
-        element("span", { className: "popup-current__icon" }, icon(shopPage ? "shield" : "info")),
-        element("div", {}, [element("h2", { text: "Current page" }), pageCopy]),
-      ]),
-      element("div", { className: "popup-actions" }, [primary, settingsButton]),
-      element("section", { className: "popup-privacy" }, [
-        icon("shield"),
-        element("div", {}, [
-          element("h2", { text: "Your data stays local" }),
-          element("p", {
-            text: "Settings, routines, completion history, and redacted operation status stay in Chrome storage. No analytics or telemetry are included.",
-          }),
-        ]),
-      ]),
-      status,
       element("footer", { className: "popup-footer", text: BRAND.disclaimer }),
     );
     app.setAttribute("aria-busy", "false");

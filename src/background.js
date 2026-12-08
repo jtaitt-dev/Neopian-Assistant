@@ -6,6 +6,11 @@ import {
   STORAGE_KEYS,
 } from "./shared/constants.js";
 import {
+  DAILY_COMPLETION_TIMEOUT_MS,
+  dailyCompletionRule,
+  recordDailyClaim,
+} from "./shared/daily-completion.js";
+import {
   createMainShopFingerprint,
   isActiveMainShopLock,
   isDuplicateMainShopPurchase,
@@ -33,7 +38,7 @@ import {
 } from "./shared/purchase-operations.js";
 import { validateExtensionSender } from "./shared/message-policy.js";
 import { collectExpiredRuntimeKeys } from "./shared/runtime-state.js";
-import { loadAppData } from "./shared/storage.js";
+import { loadAppData, saveAppData } from "./shared/storage.js";
 import {
   isKauvaraHaggleUrl,
   isKauvaraMagicShopUrl,
@@ -52,6 +57,7 @@ const PURCHASE_CONFIRMATION_PREFIX = "neopianAssistant.runtime.purchaseConfirmat
 const MAIN_SHOP_LOCK_KEY = "neopianAssistant.runtime.mainShopLock";
 const MAIN_SHOP_REVIEW_PREFIX = "neopianAssistant.runtime.mainShopReview.";
 const MAIN_SHOP_PURCHASE_PREFIX = "neopianAssistant.runtime.mainShopPurchase.";
+const DAILY_COMPLETION_PREFIX = "neopianAssistant.runtime.dailyCompletion.";
 const EPHEMERAL_OPERATION_PREFIXES = Object.freeze([
   REVIEW_PREFIX,
   CONFIRMATION_PREFIX,
@@ -59,6 +65,7 @@ const EPHEMERAL_OPERATION_PREFIXES = Object.freeze([
   PURCHASE_CONFIRMATION_PREFIX,
   MAIN_SHOP_REVIEW_PREFIX,
   MAIN_SHOP_PURCHASE_PREFIX,
+  DAILY_COMPLETION_PREFIX,
 ]);
 
 const cancelledRuns = new Set();
@@ -66,6 +73,7 @@ const cancelledPurchaseMonitors = new Set();
 const cancelledMainShopMonitors = new Set();
 let lookupQueue = Promise.resolve();
 let operationQueue = Promise.resolve();
+let dailyCompletionQueue = Promise.resolve();
 
 function userError(message) {
   const error = new Error(message);
@@ -846,6 +854,35 @@ async function completeMainShopPurchase(message, sender) {
   return { ok: true };
 }
 
+async function trackDailyCompletion(type, sender, rule) {
+  const key = DAILY_COMPLETION_PREFIX + sender.tab.id;
+  if (type === MESSAGE_TYPES.beginDailyCompletion) {
+    await pruneExpiredOperationState();
+    await chrome.storage.session.set({
+      [key]: { itemId: rule.id, expiresAt: Date.now() + DAILY_COMPLETION_TIMEOUT_MS },
+    });
+    return { ok: true };
+  }
+
+  const pending = (await chrome.storage.session.get(key))[key];
+  if (
+    pending?.itemId !== rule.id ||
+    !Number.isSafeInteger(pending.expiresAt) ||
+    pending.expiresAt <= Date.now()
+  )
+    return { ok: true };
+  // Consume the attempt so reloads and repeated mutations cannot count the same claim twice.
+  await chrome.storage.session.remove(key);
+  const data = await loadAppData();
+  if (!data.settings.enabled || !data.settings.dailiesEnabled) return { ok: true };
+  const item = data.groups
+    .flatMap((group) => group.items)
+    .find((daily) => daily.id === rule.id && dailyCompletionRule(daily.url)?.id === rule.id);
+  if (!item || !recordDailyClaim(data, item)) return { ok: true };
+  await saveAppData(data);
+  return { ok: true, itemName: item.name };
+}
+
 async function routeMessage(message, sender) {
   if (!isPlainObject(message) || typeof message.type !== "string") {
     throw userError("Unexpected extension message.");
@@ -856,6 +893,18 @@ async function routeMessage(message, sender) {
     }
     await chrome.runtime.openOptionsPage();
     return { ok: true };
+  }
+  if (
+    message.type === MESSAGE_TYPES.beginDailyCompletion ||
+    message.type === MESSAGE_TYPES.recordDailyCompletion
+  ) {
+    const rule = dailyCompletionRule(sender?.url);
+    if (!rule || sender.frameId !== 0 || !validateNeopetsSender(sender)) {
+      throw userError("Daily tracking is only available on supported activity pages.");
+    }
+    const task = dailyCompletionQueue.then(() => trackDailyCompletion(message.type, sender, rule));
+    dailyCompletionQueue = task.catch(() => undefined);
+    return task;
   }
   if (message.type === MESSAGE_TYPES.lookupPrice) {
     if (!validatePricingSender(sender))

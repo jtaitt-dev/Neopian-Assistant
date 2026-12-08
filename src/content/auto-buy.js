@@ -1,11 +1,13 @@
 import { MESSAGE_TYPES, PURCHASE_LIMITS, SHOP_LIMITS } from "../shared/constants.js";
 import {
   configureTool,
+  createToolHeading,
   enhanceReviewDialog,
   moveToolNotes,
   showThemedDialog,
+  toolSetupButton,
 } from "../shared/appearance.js";
-import { element, icon, labeledControl, setStatus } from "../shared/dom.js";
+import { appendChildren, element, icon, labeledControl, setStatus } from "../shared/dom.js";
 import { createTextFingerprint } from "../shared/pricing-operations.js";
 import { isShopWizardUrl, sanitizePurchaseWatchlist } from "../shared/validation.js";
 import {
@@ -262,7 +264,7 @@ export class AutoBuyController {
         ? element(
             "a",
             {
-              className: "na-button na-button--secondary",
+              className: "na-button na-button--primary",
               href: "https://www.neopets.com/shops/wizard.phtml",
             },
             [icon("external"), "Open Shop Wizard"],
@@ -284,9 +286,7 @@ export class AutoBuyController {
       className: "na-status",
       role: "status",
       ariaLive: "polite",
-      text: this.settings.enabled
-        ? "Ready. No purchase URL is followed until the review is confirmed."
-        : "SW Autobuy is disabled.",
+      text: onWizardPage && !this.settings.enabled ? "Shop Wizard monitoring is disabled." : "",
     });
     this.monitorStartButton = element(
       "button",
@@ -304,6 +304,7 @@ export class AutoBuyController {
         className: "na-button na-button--secondary",
         type: "button",
         disabled: true,
+        hidden: true,
         onClick: () => this.stopMonitoring({ announce: true }),
       },
       [icon("close"), "Stop"],
@@ -311,21 +312,26 @@ export class AutoBuyController {
     this.monitorResultsRoot = element("div", { className: "na-watchlist-results" });
     this.renderMonitorResults();
     const configuration = configureTool(settingsPanel, {
+      label: "Edit watchlist & settings",
       summary: `${this.settings.watchlist.length}/10 names · Up to ${this.settings.maximumPrice.toLocaleString()} NP`,
-      open: this.configOpen ?? this.settings.watchlist.length === 0,
+      open: this.configOpen ?? false,
       onToggle: (open) => {
         this.configOpen = open;
       },
     });
-    container.append(
-      element("div", { className: "na-section-heading" }, [
-        element("div", {}, [
-          element("h2", { text: "SW Autobuy" }),
-          element("p", {
-            text: "A live 10-item Shop Wizard watchlist with guarded one-item review, fresh checks, duplicate blocking, and no retries.",
-          }),
-        ]),
-      ]),
+    const monitorAction = !this.settings.enabled
+      ? toolSetupButton(configuration, enabled, "Set up Shop Wizard")
+      : this.settings.watchlist.length === 0
+        ? toolSetupButton(configuration, watchlist, "Add watchlist items")
+        : this.monitorStartButton;
+    appendChildren(container, [
+      createToolHeading("Shop Wizard", `Up to ${formatPrice(this.settings.maximumPrice)}`, dryRun),
+      !onWizardPage ? requirement : null,
+      onWizardPage
+        ? element("div", { className: "na-action-row" }, [monitorAction, this.monitorStopButton])
+        : null,
+      onWizardPage && candidate ? requirement : null,
+      onWizardPage && listingWithinLimit && this.settings.enabled ? reviewButton : null,
       configuration,
       element("div", { className: "na-notice na-notice--warning" }, [
         icon("info"),
@@ -333,21 +339,15 @@ export class AutoBuyController {
           text: "Real purchases spend Neopoints. The extension never buys in bulk and never retries an uncertain result.",
         }),
       ]),
-      requirement,
-      reviewButton,
-      element("div", { className: "na-action-row" }, [
-        this.monitorStartButton,
-        this.monitorStopButton,
-      ]),
       element("div", { className: "na-notice" }, [
         icon("shield"),
         element("p", {
           text: "Monitoring is read-only and runs only while this dashboard tab stays open. A match is never purchased until you review and authorize that exact listing.",
         }),
       ]),
-      this.monitorResultsRoot,
       this.status,
-    );
+      onWizardPage ? this.monitorResultsRoot : null,
+    ]);
     moveToolNotes(container, configuration);
   }
 
@@ -356,13 +356,18 @@ export class AutoBuyController {
   }
 
   syncMonitorControls() {
-    if (this.monitorStartButton)
+    if (this.monitorStartButton) {
+      this.monitorStartButton.hidden = this.monitoring;
       this.monitorStartButton.disabled =
         this.monitoring ||
         !this.settings.enabled ||
         this.settings.watchlist.length === 0 ||
         !isShopWizardUrl(window.location.href);
-    if (this.monitorStopButton) this.monitorStopButton.disabled = !this.monitoring;
+    }
+    if (this.monitorStopButton) {
+      this.monitorStopButton.hidden = !this.monitoring;
+      this.monitorStopButton.disabled = !this.monitoring;
+    }
   }
 
   renderMonitorResults() {
@@ -380,7 +385,7 @@ export class AutoBuyController {
     }
     this.monitorResultsRoot.append(
       element("div", { className: "na-results-heading" }, [
-        element("strong", { text: "Live watchlist" }),
+        element("strong", { text: "Watchlist" }),
         element("span", {
           text: this.monitoring
             ? `Monitoring ${names.length} item${names.length === 1 ? "" : "s"}`
@@ -418,7 +423,7 @@ export class AutoBuyController {
             element("strong", { text: itemName }),
             element("span", { text: detail }),
           ]),
-          review,
+          review.disabled ? null : review,
         ]),
       );
     }

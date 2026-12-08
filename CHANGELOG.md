@@ -2,6 +2,15 @@
 
 All notable project changes are documented here.
 
+## 7.15.0
+
+- Redesigned Dailies, Auto Pricing, Kauvara, and Shop Wizard with a smaller dashboard, light and
+  dark themes, a page-aware toolbar popup, and grouped settings with a persistent Save button.
+- Added automatic cooldowns when Neopets confirms Advent Calendar, Anchor Management, Giant Jelly,
+  Giant Omelette, or Healing Springs. Other routines still support manual claims.
+- Made pricing reviews start with unpublished listings and reductions of at least 50% unchecked. A
+  duplicate scan can no longer start while a pricing scan is acquiring its lock.
+
 ## 7.14.1
 
 - Restore the dashboard and its listeners when returning with Chrome Back or Forward. Restore reads

@@ -3,6 +3,7 @@ import { areAppDataEquivalent, loadAppData, sanitizeAppData } from "../shared/st
 import { dashboardSectionForUrl } from "../shared/dashboard-context.js";
 import { isKauvaraHaggleUrl, isKauvaraMagicShopUrl } from "../shared/validation.js";
 import { NeopianAssistantApp } from "./app.js";
+import { startDailyCompletionTracking } from "./daily-completion.js";
 import { claimInitialization, releaseInitialization } from "./lifecycle.js";
 import { continueMainShopPurchase } from "./main-shop-purchase-flow.js";
 
@@ -20,6 +21,7 @@ export function startDashboard({
   let generation = 0;
   let listening = false;
   let activation = 0;
+  let stopDailyTracking = null;
 
   const unmount = () => {
     if (!app) return;
@@ -31,7 +33,16 @@ export function startDashboard({
   };
 
   const apply = (data) => {
-    if (app && areAppDataEquivalent(data, app.data)) return;
+    // Claim updates refresh visible cooldowns without replacing the current tool or its controls.
+    if (
+      app &&
+      areAppDataEquivalent({ ...data, state: app.data.state, history: app.data.history }, app.data)
+    ) {
+      app.data.state = data.state;
+      app.data.history = data.history;
+      app.refreshVisibleStatus?.();
+      return;
+    }
     unmount();
     if (!data.settings.enabled) return;
     app = createApp(data);
@@ -62,6 +73,10 @@ export function startDashboard({
         app.closedForPage = false;
         app.mount();
       }
+      const requestedSection = dashboardSectionForUrl(page.location?.href);
+      if (message.section === requestedSection && app.activeTab !== requestedSection) {
+        app.switchTab(requestedSection);
+      }
       if (app.data.settings.panel.minimized) {
         void app.toggleMinimized().catch(() => {
           app?.announce("The expanded state could not be saved.", "error");
@@ -90,6 +105,11 @@ export function startDashboard({
     listening = true;
     extension.storage.onChanged.addListener(handleStorageChange);
     extension.runtime.onMessage.addListener(handleRuntimeMessage);
+    stopDailyTracking = startDailyCompletionTracking({
+      page,
+      send: (message) => extension.runtime.sendMessage(message),
+      onTracked: (name) => app?.announce(`${name} claim tracked automatically.`, "success"),
+    });
     const currentActivation = ++activation;
     const version = ++generation;
     try {
@@ -121,6 +141,8 @@ export function startDashboard({
     listening = false;
     extension.storage.onChanged.removeListener(handleStorageChange);
     extension.runtime.onMessage.removeListener(handleRuntimeMessage);
+    stopDailyTracking?.();
+    stopDailyTracking = null;
     unmount();
     if (!event.persisted) {
       page.removeEventListener("pagehide", handlePageHide);

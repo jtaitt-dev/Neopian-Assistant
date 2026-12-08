@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/jtaitt-dev/Neopian-Assistant/actions/workflows/ci.yml"><img src="https://github.com/jtaitt-dev/Neopian-Assistant/actions/workflows/ci.yml/badge.svg" alt="Build and verification status"></a>
-  <img src="https://img.shields.io/badge/version-7.14.1-2563eb" alt="Version 7.14.1">
+  <img src="https://img.shields.io/badge/version-7.15.0-2563eb" alt="Version 7.15.0">
   <img src="https://img.shields.io/badge/Chrome-114%2B-0b1f3a" alt="Chrome 114 or later">
 </p>
 
@@ -34,26 +34,26 @@ consistent controls to the pages where you already play.
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/images/dailies-light.png" width="360" alt="Ivory Dailies dashboard with availability counts, search, filters, and separate Go and claim controls">
+      <img src="docs/images/7.15/dailies-ivory.png" width="360" alt="Ivory Dailies dashboard with availability counts, search, Open links, and manual claim actions">
       <br><strong>A clear start to your day</strong><br>
       Ready routines, useful notes, and calm ivory surfaces.
     </td>
     <td align="center" width="50%">
-      <img src="docs/images/main-shop-dark.png" width="360" alt="Navy MS Autobuy dashboard with dry-run mode, configuration, and a two-item fixture watchlist">
-      <br><strong>Focus when it matters</strong><br>
-      Readable watchlists and explicit states in deep navy.
+      <img src="docs/images/7.15/pricing-midnight.png" width="340" alt="Midnight Auto Pricing results with a large reduction left unchecked">
+      <br><strong>Review before applying</strong><br>
+      Current and suggested prices with a selection count.
     </td>
   </tr>
 </table>
 
-_Actual 7.14.0 extension screenshots using synthetic fixture data. No real account or transaction
+_Actual 7.15.0 extension screenshots using synthetic fixture data. No real account or transaction
 data is shown._
 
 ## Four tools, one familiar workspace
 
 | Tool             | What it helps you do                                                                                                                                                                 | Where to use it                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| **Dailies**      | Search your routines, filter by availability, organize groups, and track cooldowns. Opening a page and marking a claim are separate actions.                                         | Supported Neopets pages                                                            |
+| **Dailies**      | Search and organize your routines, filter by availability, and start cooldowns automatically when Neopets confirms a supported claim.                                                | Supported Neopets pages                                                            |
 | **Auto Pricing** | Scan Shop Wizard prices, compare current and suggested prices, select changes, and review the exact plan before an update.                                                           | [Your shop stock](https://www.neopets.com/market.phtml?type=your)                  |
 | **MS Autobuy**   | Monitor up to **100 exact item names** at Kauvara's Magic Shop. Dry runs review one listing; live mode requires the official human verification before one exact listed-price offer. | [Kauvara's Magic Shop](https://www.neopets.com/objects.phtml?type=shop&obj_type=2) |
 | **SW Autobuy**   | Follow up to **10 exact item names**, inspect matched listings, and review one item against your configured price ceiling.                                                           | [Shop Wizard](https://www.neopets.com/shops/wizard.phtml)                          |
@@ -67,12 +67,12 @@ distinct limits, review requirements, and verification steps.
 
 - **One visual language.** Warm ivory, deep navy, serif headings, the original compass, and crisp
   cobalt actions carry through the dashboard, popup, settings, and dialogs.
-- **A panel that fits your space.** New installations start at 480px. Drag, resize, minimize, or
+- **A panel that fits your space.** New installations start at 440px. Drag, resize, minimize, or
   close it; saved widths are preserved and the panel stays within the viewport.
 - **Less searching, more clarity.** Ready and cooldown counts sit above the daily list. Search and
   availability filters work together, and countdown updates preserve focus and scroll position.
-- **Details when you need them.** Shop mode, enablement, availability, and the primary action stay
-  visible. Configure opens automatically when essential setup is missing.
+- **Details when you need them.** Each shop tool leads with its next action, shows the dry-run or
+  live mode, and groups setup controls and watchlists under Settings.
 - **Settings with a clear outcome.** Active-section navigation and a persistent Save changes action
   show unsaved, saving, saved, and failed states. Failed saves retain your edits for retry.
 - **Comfortable to navigate.** Light, dark, and system themes; comfortable and compact density;
@@ -87,7 +87,7 @@ activate the focused tab. Tab moves through the controls within a tool.
 ### Context at a glance
 
 <p align="center">
-  <img src="docs/images/popup-dark.png" width="320" alt="Dark toolbar popup showing Shop Wizard availability, Open dashboard, Settings, and local data information">
+  <img src="docs/images/7.15/toolbar-popup.png" width="320" alt="Midnight toolbar popup with a contextual action, Settings, and assistant switch">
 </p>
 
 The popup shows the current page and available feature, with a contextual action to open or focus
@@ -95,16 +95,12 @@ your dashboard.
 
 ### Preferences that stay clear
 
-![Light settings page with active navigation, theme and density controls, and persistent save feedback](docs/images/settings-light.png)
+![Midnight settings page with section navigation, appearance controls, and save feedback](docs/images/7.15/settings-midnight.png)
 
 ### Review before a change
 
-<p align="center">
-  <img src="docs/images/pricing-review-light.png" width="540" alt="Auto Pricing dry-run review showing one synthetic item's current and suggested price, required acknowledgement, and Finish dry run action">
-</p>
-
-Pricing reviews keep the selected changes and required acknowledgement together. A dry run never
-submits a shop update.
+Pricing reviews keep the selected changes and required acknowledgement together. New listings and
+reductions of 50% or more begin unchecked. A dry run never submits a shop update.
 
 </details>
 
@@ -123,7 +119,7 @@ submits a shop update.
    explicit authorization from Neopets for that specific workflow.
 
 The ZIP is an unpacked extension package, not a signed Chrome Web Store installation. The current
-source and generated package version is **7.14.1**.
+source and generated package version is **7.15.0**.
 
 ### Build from source
 
@@ -137,7 +133,7 @@ npm run verify
 npm run package
 ```
 
-Load `dist/` in Chrome, or extract `release/neopian-assistant-7.14.1.zip` and load that folder.
+Load `dist/` in Chrome, or extract `release/neopian-assistant-7.15.0.zip` and load that folder.
 After changing source, rebuild, reload the extension in `chrome://extensions/`, then reload the
 Neopets page. Use `npm run dev` for automatic rebuilds during development.
 

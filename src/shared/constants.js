@@ -6,7 +6,7 @@ export const BRAND = Object.freeze({
     "Neopian Assistant is an unofficial fan-made extension and is not affiliated with, endorsed by, or sponsored by Neopets.",
 });
 
-export const APP_VERSION = "7.14.1";
+export const APP_VERSION = "7.15.0";
 export const SCHEMA_VERSION = 6;
 
 export const STORAGE_KEYS = Object.freeze({
@@ -24,6 +24,8 @@ export const LEGACY_STORAGE_KEYS = Object.freeze({
 
 export const MESSAGE_TYPES = Object.freeze({
   openOptions: "extension.openOptions",
+  beginDailyCompletion: "dailies.beginCompletion",
+  recordDailyCompletion: "dailies.recordCompletion",
   lookupPrice: "shop.lookupPrice",
   cancelPriceRun: "shop.cancelPriceRun",
   preparePriceApply: "shop.preparePriceApply",
@@ -95,7 +97,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   panel: {
     top: 20,
     right: 20,
-    width: 480,
+    width: 440,
     minimized: false,
   },
   dailiesEnabled: true,

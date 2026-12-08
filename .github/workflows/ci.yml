@@ -49,12 +49,16 @@ jobs:
       - name: Build release archive
         run: npm run package
 
+      - name: Read release version
+        id: version
+        run: node -p "'version=' + require('./src/manifest.json').version" >> "$GITHUB_OUTPUT"
+
       - name: Upload unpacked extension and release archive
         uses: actions/upload-artifact@v7
         with:
-          name: neopian-assistant-7.14.1
+          name: neopian-assistant-${{ steps.version.outputs.version }}
           path: |
             dist/
-            release/neopian-assistant-7.14.1.zip
+            release/neopian-assistant-${{ steps.version.outputs.version }}.zip
           if-no-files-found: error
           retention-days: 7

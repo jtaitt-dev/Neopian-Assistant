@@ -24,33 +24,43 @@ export function showThemedDialog(dialog, settings) {
   dialog.showModal();
 }
 
-export function configureTool(panel, { summary, open, onToggle }) {
-  const modes = element("div", { className: "na-tool-modes" });
-  for (const row of [...panel.children].slice(0, 2)) {
-    row.querySelector("strong").textContent = modes.childElementCount ? "Dry run" : "Enabled";
-    modes.append(row);
-    if (modes.childElementCount === 2) {
-      const input = row.querySelector("input");
-      const badge = element("span", { className: "na-mode-badge" });
-      const update = () => {
-        badge.textContent = input.checked ? "Dry run" : "Live mode";
-        badge.dataset.live = String(!input.checked);
-      };
-      input.addEventListener("change", update);
-      update();
-      modes.prepend(badge);
-    }
-  }
+export function createToolHeading(title, context, dryRun) {
+  const badge = element("span", { className: "na-mode-badge" });
+  const update = () => {
+    badge.textContent = dryRun.checked ? "Dry run" : "Live mode";
+    badge.dataset.live = String(!dryRun.checked);
+  };
+  dryRun.addEventListener("change", update);
+  update();
+  return element("div", { className: "na-section-heading" }, [
+    element("h2", { text: title }),
+    element("div", { className: "na-tool-context" }, [element("span", { text: context }), badge]),
+  ]);
+}
+
+export function configureTool(panel, { label = "Settings", summary, open, onToggle }) {
   const disclosure = element("details", { className: "na-configure", open });
   disclosure.append(
     element("summary", {}, [
-      element("strong", { text: "Configure" }),
+      element("strong", { text: label }),
       element("span", { className: "na-configure__summary", text: summary }),
     ]),
     panel,
   );
   disclosure.addEventListener("toggle", () => onToggle(disclosure.open));
-  return element("div", { className: "na-tool-configuration" }, [modes, disclosure]);
+  return element("div", { className: "na-tool-configuration" }, disclosure);
+}
+
+export function toolSetupButton(configuration, control, label) {
+  return element("button", {
+    type: "button",
+    className: "na-button na-button--secondary",
+    text: label,
+    onClick: () => {
+      configuration.querySelector("details").open = true;
+      control.focus();
+    },
+  });
 }
 
 export function moveToolNotes(container, configuration) {

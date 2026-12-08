@@ -1,82 +1,71 @@
 body {
   margin: 0;
-  width: 360px;
+  width: 322px;
 }
 #app {
-  padding: 0 20px 16px;
+  padding: 0 14px;
 }
 .ui-brand {
-  margin: 0 -20px;
-  padding: 20px;
+  margin: 0 -14px;
+  padding: 10px 14px;
   background: var(--na-header);
   color: #f8f5ec;
-  border-bottom: 1px solid var(--na-brass);
-}
-.ui-brand img {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  border-bottom: 1px solid var(--na-header-border);
+  gap: 8px;
 }
 .ui-brand h1 {
-  font-size: 23px;
-  line-height: 1.2;
+  font: 650 13px/1.25 var(--na-font);
   margin: 0;
 }
-.ui-brand p {
-  color: #c8d0da;
-  font-size: 12px;
-  margin: 4px 0 0;
+.popup-task {
+  padding: 16px 0 12px;
 }
-.popup-setting,
-.popup-current,
-.popup-privacy {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--ui-border);
-}
-.popup-setting {
-  justify-content: space-between;
-}
-:is(.popup-setting, .popup-current, .popup-privacy) h2 {
-  font: 600 14px var(--na-font);
+.popup-context {
   margin: 0;
-}
-:is(.popup-setting, .popup-current, .popup-privacy) p {
   color: var(--ui-muted);
   font-size: 12px;
-  margin: 5px 0 0;
 }
-.popup-current__icon {
-  color: var(--ui-teal);
+.popup-task h2 {
+  font-size: 32px;
+  line-height: 1.1;
+  margin: 3px 0 12px;
+}
+.popup-task .ui-status:empty {
+  min-height: 0;
+  padding: 0;
+}
+.popup-utilities {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 32px;
-  flex-shrink: 0;
-}
-.popup-actions {
-  display: grid;
+  justify-content: space-between;
   gap: 10px;
-  padding-top: 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--ui-border);
 }
-.popup-privacy {
-  align-items: flex-start;
-  margin-top: 8px;
+.popup-utilities .ui-button {
+  min-height: 33px;
+  padding: 4px 8px;
+  font-size: 12px;
 }
-.popup-privacy > .na-icon {
-  color: var(--ui-teal);
-  margin-top: 2px;
+.popup-utilities .na-icon {
+  width: 15px;
+  height: 15px;
+}
+.popup-utilities .ui-switch {
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ui-muted);
 }
 .popup-footer {
   color: var(--ui-muted);
-  font-size: 12px;
-  line-height: 1.5;
-  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  border-top: 1px solid var(--ui-border);
+  padding: 9px 0 11px;
 }
 .popup-failure {
-  padding: 24px 0;
+  padding: 14px 0;
 }
 .popup-failure h1 {
   font-size: 24px;
