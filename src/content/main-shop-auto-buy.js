@@ -1,11 +1,13 @@
 import { MAIN_SHOP_LIMITS, MESSAGE_TYPES, SHOP_LIMITS } from "../shared/constants.js";
 import {
   configureTool,
+  createToolHeading,
   enhanceReviewDialog,
   moveToolNotes,
   showThemedDialog,
+  toolSetupButton,
 } from "../shared/appearance.js";
-import { element, icon, labeledControl, setStatus } from "../shared/dom.js";
+import { appendChildren, element, icon, labeledControl, setStatus } from "../shared/dom.js";
 import { createTextFingerprint } from "../shared/pricing-operations.js";
 import { isKauvaraMagicShopUrl, sanitizeMainShopWatchlist } from "../shared/validation.js";
 import { fetchMagicShopHtml } from "./main-shop-client.js";
@@ -197,9 +199,7 @@ export class MainShopAutoBuyController {
       className: "na-status",
       role: "status",
       ariaLive: "polite",
-      text: this.settings.enabled
-        ? "Ready. A match must pass a fresh stock check before one purchase can be armed."
-        : "MS Autobuy is disabled.",
+      text: onMagicShopPage && !this.settings.enabled ? "Kauvara monitoring is disabled." : "",
     });
     this.monitorStartButton = element(
       "button",
@@ -221,6 +221,7 @@ export class MainShopAutoBuyController {
         className: "na-button na-button--secondary",
         type: "button",
         disabled: true,
+        hidden: true,
         onClick: () => this.stopMonitoring({ announce: true }),
       },
       [icon("close"), "Stop"],
@@ -229,22 +230,26 @@ export class MainShopAutoBuyController {
     this.applyCandidates(onMagicShopPage ? extractMainShopCandidates(document) : []);
 
     const configuration = configureTool(settingsPanel, {
+      label: "Edit watchlist & settings",
       summary: `${this.settings.watchlist.length}/100 names · ${this.settings.requestIntervalMs / 1000}s stock checks`,
-      open: this.configOpen ?? this.settings.watchlist.length === 0,
+      open: this.configOpen ?? false,
       onToggle: (open) => {
         this.configOpen = open;
       },
     });
-    container.append(
-      element("div", { className: "na-section-heading" }, [
-        element("div", {}, [
-          element("h2", { text: "MS Autobuy" }),
-          element("p", {
-            text: "A live 100-item Kauvara watchlist with exact-name matching, fresh-stock binding, and one exact listed-price purchase per run.",
-          }),
-        ]),
-      ]),
-      configuration,
+    const monitorAction = !this.settings.enabled
+      ? toolSetupButton(configuration, enabled, "Set up Kauvara")
+      : this.settings.watchlist.length === 0
+        ? toolSetupButton(configuration, watchlist, "Add watchlist items")
+        : this.monitorStartButton;
+    appendChildren(container, [
+      createToolHeading("Kauvara’s Magic Shop", "NPC shop", dryRun),
+      onMagicShopPage && !this.settings.dryRun
+        ? element("p", {
+            className: "na-inline-caution",
+            text: "Live monitoring can arm one purchase at the listed price. Complete verification on Neopets.",
+          })
+        : null,
       element("div", { className: "na-notice na-notice--warning" }, [
         icon("info"),
         element("p", {
@@ -255,35 +260,27 @@ export class MainShopAutoBuyController {
         ? [
             element("div", { className: "na-notice" }, [
               icon("shield"),
-              element("p", { text: "Open Kauvara's Magic Shop to monitor its live stock." }),
-              element(
-                "a",
-                { className: "na-button na-button--secondary", href: getMagicShopUrl() },
-                [icon("external"), "Open Kauvara"],
-              ),
+              element("p", { text: "Monitoring starts on Kauvara’s shop page." }),
+              element("a", { className: "na-button na-button--primary", href: getMagicShopUrl() }, [
+                "Open Kauvara’s shop",
+                icon("external"),
+              ]),
             ]),
           ]
-        : [
-            element("div", { className: "na-notice" }, [
-              icon("shield"),
-              element("p", {
-                text: "Kauvara’s Magic Shop detected. Ready to check its live stock.",
-              }),
-            ]),
-          ]),
-      element("div", { className: "na-action-row" }, [
-        this.monitorStartButton,
-        this.monitorStopButton,
-      ]),
+        : []),
+      onMagicShopPage
+        ? element("div", { className: "na-action-row" }, [monitorAction, this.monitorStopButton])
+        : null,
+      configuration,
       element("div", { className: "na-notice" }, [
         icon("shield"),
         element("p", {
           text: "Monitoring is sequential and active only while this dashboard tab remains open. The first eligible match stops monitoring, binds one exact item, and never retries an offer automatically.",
         }),
       ]),
-      this.monitorResultsRoot,
       this.status,
-    );
+      onMagicShopPage ? this.monitorResultsRoot : null,
+    ]);
     moveToolNotes(container, configuration);
   }
 
@@ -315,7 +312,7 @@ export class MainShopAutoBuyController {
     }
     this.monitorResultsRoot.append(
       element("div", { className: "na-results-heading" }, [
-        element("strong", { text: "Kauvara watchlist" }),
+        element("strong", { text: "Watchlist" }),
         element("span", {
           text: this.monitoring
             ? `Monitoring ${this.settings.watchlist.length} item${this.settings.watchlist.length === 1 ? "" : "s"}`
@@ -338,19 +335,19 @@ export class MainShopAutoBuyController {
             element("strong", { text: itemName }),
             element("span", { text: detail }),
           ]),
-          element(
-            "button",
-            {
-              className: "na-button na-button--secondary na-button--small",
-              type: "button",
-              disabled:
-                result.state !== "ready" ||
-                !this.settings.enabled ||
-                !isKauvaraMagicShopUrl(window.location.href),
-              onClick: () => this.beginCandidate(result.candidate),
-            },
-            this.settings.dryRun ? "Review" : "Buy one",
-          ),
+          result.state === "ready" &&
+          this.settings.enabled &&
+          isKauvaraMagicShopUrl(window.location.href)
+            ? element(
+                "button",
+                {
+                  className: "na-button na-button--secondary na-button--small",
+                  type: "button",
+                  onClick: () => this.beginCandidate(result.candidate),
+                },
+                this.settings.dryRun ? "Review" : "Buy one",
+              )
+            : null,
         ]),
       );
     }
@@ -361,13 +358,18 @@ export class MainShopAutoBuyController {
   }
 
   syncMonitorControls() {
-    if (this.monitorStartButton)
+    if (this.monitorStartButton) {
+      this.monitorStartButton.hidden = this.monitoring;
       this.monitorStartButton.disabled =
         this.monitoring ||
         !this.settings.enabled ||
         this.settings.watchlist.length === 0 ||
         !isKauvaraMagicShopUrl(window.location.href);
-    if (this.monitorStopButton) this.monitorStopButton.disabled = !this.monitoring;
+    }
+    if (this.monitorStopButton) {
+      this.monitorStopButton.hidden = !this.monitoring;
+      this.monitorStopButton.disabled = !this.monitoring;
+    }
   }
 
   startMonitoring() {

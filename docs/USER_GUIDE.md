@@ -1,6 +1,6 @@
 # User guide
 
-Detailed workflows and technical reference for Neopian Assistant **7.14.1**.
+Detailed workflows and technical reference for Neopian Assistant **7.15.0**.
 
 [Back to the product overview](../README.md)
 
@@ -8,8 +8,8 @@ Detailed workflows and technical reference for Neopian Assistant **7.14.1**.
 
 | Mode       | Feature                      | What happens                                                                                   | Can change account state?              |
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Navigation | Dailies **Go** links         | Opens the selected official Neopets page.                                                      | No                                     |
-| Tracking   | Manual claim cooldown        | Stores a local claim time only after the user presses the separate check control.              | Extension data only                    |
+| Navigation | Dailies **Open** links       | Opens the selected official Neopets page.                                                      | No                                     |
+| Tracking   | Daily claim cooldown         | Records a confirmed site result for supported routines or a manual claim.                      | Extension data only                    |
 | Assistance | Shop Wizard price scan       | Reads validated prices at a conservative interval and prepares suggestions.                    | No                                     |
 | Automation | Reviewed Auto Pricing update | Sends one exact shop-price form after fresh-state validation and explicit confirmation.        | Yes—changes shop prices                |
 | Assistance | MS Autobuy live watchlist    | Monitors up to 100 exact names in Kauvara's Magic Shop while its dashboard tab is open.        | No                                     |
@@ -19,9 +19,8 @@ Detailed workflows and technical reference for Neopian Assistant **7.14.1**.
 | Assistance | SW Autobuy dry run           | Validates and reviews one Shop Wizard listing without following the purchase URL.              | No                                     |
 | Automation | Reviewed one-item SW Autobuy | Rechecks and follows one exact listing URL once, below a configured maximum, then verifies it. | Yes—spends Neopoints and adds one item |
 
-No daily is automatically marked claimed. There is no bidding, offering, trading, donating,
-discarding, inventory transfer, CAPTCHA handling, stealth behavior, proxy rotation, credential
-access, telemetry, or developer-operated backend.
+Completing a daily requires a user action on Neopets. The extension records only the local cooldown
+after a supported result or a manual claim.
 
 ## Feature guide
 
@@ -31,7 +30,7 @@ The movable and resizable on-page dashboard provides:
 
 - Light, dark, or system theme.
 - Comfortable or compact density.
-- Dailies, MS Autobuy, Auto Pricing, and SW Autobuy tabs.
+- Dailies, Pricing, Kauvara, and Shop Wizard tabs.
 - Searchable and editable daily groups.
 - Polite status announcements, keyboard-operable controls, visible focus, and reduced-motion
   support.
@@ -39,22 +38,24 @@ The movable and resizable on-page dashboard provides:
 
 ### Popup
 
-The toolbar popup shows global enablement, the current page type, feature availability, a dashboard
-focus action, settings access, the privacy summary, and the exact unofficial disclaimer.
+The toolbar popup opens the dashboard tool for the current Neopets page. Settings and the global
+assistant switch are available on every page.
 
 ### Settings
 
-The options page controls global appearance, dailies, Auto Pricing, MS Autobuy, SW Autobuy, dry-run
-modes, watchlist names, request pacing, SW purchase limits, local export/import, deletion, and
-redacted operation history. A persistent Save changes action reports unsaved, saving, saved, and
-failed states; failed saves preserve edits for retry. Imports are schema-validated, capped at 1 MB,
-and require confirmation before replacing data.
+Settings groups controls into Appearance, Dailies, Shop tools, and Data & privacy. Use **Reset
+panel** to restore the default dashboard position and width. The bottom **Save changes** action
+shows the status of your edits and keeps them available if saving fails. Imports are
+schema-validated, capped at 1 MB, and require confirmation before replacing data.
 
 ### Dailies
 
-- Official daily pages are opened only when the user selects **Go**.
-- Claim tracking is a separate check action after the destination reports success; navigation never
-  implies a claim.
+- Select **Open** to visit a daily on Neopets.
+- Finish a daily on Neopets. Advent Calendar, Anchor Management, Giant Jelly, Giant Omelette, and
+  Healing Springs start their cooldown after the extension sees the official confirmation. Look for
+  **Auto-tracked** beside the routine.
+- Use **Mark claimed** for other dailies. For an auto-tracked routine with an unfamiliar result,
+  select **Manage** to reveal its manual claim control.
 - Claimed routines show a dynamic next-available countdown. Daily and manual/anytime claims use the
   next Neopian `America/Los_Angeles` day boundary, monthly claims use the next Neopian month, and
   elapsed timers use the exact claim timestamp.
@@ -74,7 +75,8 @@ Auto Pricing remains available and is hardened around its approved pricing rules
 2. Open `https://www.neopets.com/market.phtml?type=your`.
 3. Start a price scan. The service worker queries the fixed Shop Wizard endpoint sequentially with a
    6–60 second configured interval.
-4. Review each current, lowest, and suggested price.
+4. Review each current, lowest, and suggested price. Unlisted items and reductions of at least 50%
+   start unchecked. Select a row explicitly to include it.
 5. For a real update, disable dry run and explicitly authorize the exact plan.
 6. Immediately before submission, the extension fetches fresh shop stock and requires the account
    plus every selected item's ID, name, field names, and current price to match the reviewed plan.
@@ -184,7 +186,7 @@ Dry run is the safe starting point for every shop workflow:
 ## Install from a release package
 
 1. Obtain a published ZIP from the GitHub release assets, or build the current source version
-   locally to generate `release/neopian-assistant-7.14.1.zip`.
+   locally to generate `release/neopian-assistant-7.15.0.zip`.
 2. Extract the archive to a permanent local folder.
 3. Open `chrome://extensions/` in Chrome.
 4. Enable **Developer mode**.
@@ -426,7 +428,8 @@ they contain no sensitive data.
 
 - Neopets markup can change. Bounded parsers fail closed; maintainers must update selectors and
   tests when the site changes.
-- Dailies are navigation and local tracking, not verified automation of each destination action.
+- Dailies links open the official pages. The extension records supported confirmations locally after
+  you complete the claim.
 - A network failure after a consequential request is inherently ambiguous. The extension records
   `uncertain`, blocks blind retry, and requires manual inspection.
 - SW Autobuy verifies the transaction response; duplicate items already in inventory make generic

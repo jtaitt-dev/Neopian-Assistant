@@ -1,4 +1,4 @@
-import { APP_VERSION, STORAGE_KEYS } from "../shared/constants.js";
+import { APP_VERSION, DEFAULT_SETTINGS, STORAGE_KEYS } from "../shared/constants.js";
 import { applyAppearance, showThemedDialog } from "../shared/appearance.js";
 import { SettingsSaveState } from "../shared/settings-save-state.js";
 import { setStatus } from "../shared/dom.js";
@@ -375,6 +375,20 @@ async function initialize() {
 }
 
 document.getElementById("save").addEventListener("click", save);
+const resetPanel = document.getElementById("reset-panel");
+resetPanel.addEventListener("click", async () => {
+  if (!data) return;
+  const feedback = document.getElementById("panel-status");
+  resetPanel.disabled = true;
+  try {
+    await updateSettings({ panel: DEFAULT_SETTINGS.panel });
+    setStatus(feedback, "Panel layout restored.", "success");
+  } catch {
+    setStatus(feedback, "Panel layout could not be reset. Try again.", "error");
+  } finally {
+    resetPanel.disabled = false;
+  }
+});
 document.getElementById("export").addEventListener("click", downloadExport);
 document.getElementById("import").addEventListener("change", (event) => {
   void importData(event.target.files?.[0]);

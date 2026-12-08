@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, watch } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, watch, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -34,6 +34,27 @@ async function bundle(entryPoint, outfile, format) {
   });
 }
 
+async function buildTheme() {
+  const typeDirectory = resolve(source, "assets/type");
+  const fonts = [
+    ["NA Text", "400 700", "dm-sans.woff2"],
+    ["NA Display", "400", "instrument-serif.woff2"],
+  ];
+  const declarations = await Promise.all(
+    fonts.map(async ([family, weight, file]) => {
+      const bytes = await readFile(resolve(typeDirectory, file));
+      return `@font-face { font-family: "${family}"; font-style: normal; font-weight: ${weight}; font-display: swap; src: url("data:font/woff2;base64,${bytes.toString("base64")}") format("woff2"); }`;
+    }),
+  );
+  const theme = await readFile(resolve(source, "ui/theme.css"), "utf8");
+  await writeFile(resolve(distribution, "ui/theme.css"), `${declarations.join("\n")}\n${theme}`);
+  await Promise.all(
+    ["DM-Sans-OFL.txt", "Instrument-Serif-OFL.txt"].map((file) =>
+      cp(resolve(typeDirectory, file), resolve(distribution, "ui", file)),
+    ),
+  );
+}
+
 async function buildAll() {
   assertGeneratedPath(distribution);
   await rm(distribution, { force: true, recursive: true });
@@ -58,7 +79,7 @@ async function buildAll() {
     cp(resolve(source, "options/index.html"), resolve(distribution, "options/index.html")),
     cp(resolve(source, "options/options.css"), resolve(distribution, "options/options.css")),
     cp(resolve(source, "ui/common.css"), resolve(distribution, "ui/common.css")),
-    cp(resolve(source, "ui/theme.css"), resolve(distribution, "ui/theme.css")),
+    buildTheme(),
     cp(resolve(source, "assets/icon.svg"), resolve(distribution, "icons/icon.svg")),
   ]);
   const iconSource = await readFile(resolve(source, "assets/icon.svg"));

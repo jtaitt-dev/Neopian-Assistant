@@ -1,9 +1,11 @@
 import { BRAND, MESSAGE_TYPES, SHOP_LIMITS } from "../shared/constants.js";
 import {
   configureTool,
+  createToolHeading,
   enhanceReviewDialog,
   moveToolNotes,
   showThemedDialog,
+  toolSetupButton,
 } from "../shared/appearance.js";
 import { element, icon, labeledControl, setStatus } from "../shared/dom.js";
 import { calculateSuggestedPrice, isOwnShopStockUrl } from "../shared/validation.js";
@@ -20,6 +22,13 @@ import {
 
 function formatPrice(value) {
   return Number.isSafeInteger(value) ? `${value.toLocaleString()} NP` : "—";
+}
+
+export function priceReviewFlag(current, suggested) {
+  if (!Number.isSafeInteger(suggested) || suggested === current) return "";
+  if (current === 0) return "Would list item";
+  const reduction = (current - suggested) / current;
+  return reduction >= 0.5 ? `${Math.floor(reduction * 100)}% reduction` : "";
 }
 
 function createNumberInput(value, minimum, maximum) {
@@ -77,14 +86,6 @@ export class AutoPricingController {
   render(container) {
     this.container = container;
     container.replaceChildren();
-    const heading = element("div", { className: "na-section-heading" }, [
-      element("div", {}, [
-        element("h2", { text: "Auto Pricing" }),
-        element("p", {
-          text: "Automatically checks Shop Wizard prices, prepares changes, and verifies every applied update.",
-        }),
-      ]),
-    ]);
 
     const enabled = element("input", { type: "checkbox", checked: this.settings.enabled });
     enabled.addEventListener("change", async () => {
@@ -120,7 +121,7 @@ export class AutoPricingController {
       Math.floor(SHOP_LIMITS.maxLookupIntervalMs / 1000),
     );
 
-    const saveNumbers = async () => {
+    const readNumbers = () => {
       this.settings.amount = Math.min(
         SHOP_LIMITS.maxPrice,
         Math.max(0, Number.parseInt(amount.value, 10) || 0),
@@ -144,12 +145,21 @@ export class AutoPricingController {
       floor.value = this.settings.floor;
       maxItems.value = this.settings.maxItems;
       requestInterval.value = Math.round(this.settings.requestIntervalMs / 1000);
-      await this.saveSettings();
-      this.recalculateResults();
+    };
+    const saveNumbers = async () => {
+      if (this.running) return;
+      readNumbers();
+      try {
+        await this.saveSettings();
+        this.recalculateResults();
+      } catch {
+        this.announce("Auto Pricing settings could not be saved.", "error");
+      }
     };
     for (const control of [amount, floor, maxItems, requestInterval]) {
       control.addEventListener("change", saveNumbers);
     }
+    this.scanSettingsControls = [enabled, dryRun, rule, amount, floor, maxItems, requestInterval];
 
     const settingsPanel = element("section", { className: "na-pricing-settings" }, [
       element("div", { className: "na-setting-row" }, [
@@ -195,24 +205,14 @@ export class AutoPricingController {
     ]);
 
     const onShopPage = isOwnShopStockUrl(window.location.href);
-    const requirement = element("div", { className: "na-notice" }, [
-      icon("shield"),
-      element("p", {
-        text: onShopPage
-          ? "Shop stock page detected. The extension will abort if the current account cannot be identified."
-          : "Open your own shop stock page before starting Auto Pricing.",
-      }),
-      !onShopPage
-        ? element(
-            "a",
-            {
-              className: "na-button na-button--secondary",
-              href: "https://www.neopets.com/market.phtml?type=your",
-            },
-            [icon("external"), "Open shop stock"],
-          )
-        : null,
-    ]);
+    const destination = element(
+      "a",
+      {
+        className: "na-button na-button--primary",
+        href: "https://www.neopets.com/market.phtml?type=your",
+      },
+      ["Open shop stock", icon("external")],
+    );
 
     const startButton = element(
       "button",
@@ -220,9 +220,9 @@ export class AutoPricingController {
         className: "na-button na-button--primary",
         type: "button",
         disabled: !this.settings.enabled || !onShopPage,
-        onClick: () => this.startScan(),
+        onClick: () => this.startScan(readNumbers),
       },
-      [icon("search"), "Start price scan"],
+      [icon("search"), "Scan prices"],
     );
     const cancelButton = element(
       "button",
@@ -244,15 +244,13 @@ export class AutoPricingController {
       className: "na-status",
       role: "status",
       ariaLive: "polite",
-      text: this.settings.enabled
-        ? "Ready. No requests run until you press Start price scan."
-        : "Auto Pricing is disabled.",
+      text: onShopPage && !this.settings.enabled ? "Auto Pricing is disabled." : "",
     });
     this.resultList = element("div", { className: "na-pricing-results" });
     this.reviewButton = element(
       "button",
       {
-        className: "na-button na-button--primary na-button--wide",
+        className: "na-button na-button--primary",
         type: "button",
         hidden: true,
         onClick: () => this.reviewChanges(),
@@ -260,7 +258,6 @@ export class AutoPricingController {
       [icon("check"), "Review price changes"],
     );
 
-    const actions = element("div", { className: "na-action-row" }, [startButton, cancelButton]);
     this.startButton = startButton;
     this.cancelButton = cancelButton;
     const configuration = configureTool(settingsPanel, {
@@ -270,16 +267,35 @@ export class AutoPricingController {
         this.configOpen = open;
       },
     });
+    const actions = element("div", { className: "na-action-row" }, [
+      !onShopPage
+        ? destination
+        : this.settings.enabled
+          ? startButton
+          : toolSetupButton(configuration, enabled, "Set up Auto Pricing"),
+      cancelButton,
+    ]);
+    this.reviewCount = element("span", { ariaLive: "polite" });
+    this.reviewFooter = element("div", { className: "na-pricing-decision", hidden: true }, [
+      this.reviewCount,
+      this.reviewButton,
+    ]);
+    this.recoveryLink = element("a", {
+      className: "na-button na-button--secondary",
+      href: "https://www.neopets.com/market.phtml?type=your",
+      hidden: true,
+      text: "Check shop stock",
+    });
     container.append(
-      heading,
+      createToolHeading("Auto Pricing", "Your shop stock", dryRun),
+      actions,
       configuration,
       policy,
-      requirement,
-      actions,
       this.progress,
       this.status,
+      this.recoveryLink,
       this.resultList,
-      this.reviewButton,
+      this.reviewFooter,
     );
     moveToolNotes(container, configuration);
   }
@@ -291,8 +307,8 @@ export class AutoPricingController {
     return response;
   }
 
-  async startScan() {
-    if (this.running) return;
+  async startScan(readNumbers) {
+    if (this.running || !this.settings.enabled) return;
     if (!isOwnShopStockUrl(window.location.href)) {
       setStatus(this.status, "Auto Pricing can only run on your own shop stock page.", "error");
       return;
@@ -312,18 +328,31 @@ export class AutoPricingController {
       return;
     }
 
-    await this.save();
+    readNumbers();
     this.running = true;
     this.cancelled = false;
     this.runId = crypto.randomUUID();
     this.results = [];
     this.resultList.replaceChildren();
     this.reviewButton.hidden = true;
+    this.reviewFooter.hidden = true;
+    this.recoveryLink.hidden = true;
     this.startButton.disabled = true;
     this.cancelButton.hidden = false;
-    this.progress.hidden = false;
+    this.progress.hidden = true;
+    for (const control of this.scanSettingsControls) control.disabled = true;
+
+    setStatus(this.status, "Saving settings before the scan…", "running");
+    try {
+      await this.save();
+    } catch {
+      this.finishScan();
+      setStatus(this.status, "Settings could not be saved. No lookups were started.", "error");
+      return;
+    }
 
     const candidates = this.stockRows.slice(0, this.settings.maxItems);
+    this.progress.hidden = this.cancelled;
     this.progress.max = candidates.length;
     this.progress.value = 0;
     for (let index = 0; index < candidates.length; index += 1) {
@@ -348,13 +377,15 @@ export class AutoPricingController {
         } finally {
           this.lookupController = null;
         }
+        if (this.cancelled) break;
         const parsed = parseWizardResponse(responseText);
         const lowestPrice = parsed.prices[0] ?? null;
+        const proposedPrice = calculateSuggestedPrice(lowestPrice, this.settings);
         this.results.push({
           ...row,
           lowestPrice,
-          proposedPrice: calculateSuggestedPrice(lowestPrice, this.settings),
-          include: parsed.error === null,
+          proposedPrice,
+          include: parsed.error === null && !priceReviewFlag(row.currentPrice, proposedPrice),
           error: parsed.error,
         });
       } catch (error) {
@@ -371,14 +402,15 @@ export class AutoPricingController {
       this.renderResults();
     }
 
-    this.running = false;
-    this.startButton.disabled = false;
-    this.cancelButton.hidden = true;
+    this.finishScan();
+    this.renderResults();
     if (this.cancelled) {
       setStatus(this.status, "Price scan cancelled. No prices were applied.", "warning");
       return;
     }
-    const validChanges = this.getChangedResults();
+    const validChanges = this.results.filter(
+      (row) => !row.error && row.proposedPrice !== null && row.proposedPrice !== row.currentPrice,
+    );
     if (validChanges.length === 0) {
       setStatus(
         this.status,
@@ -387,8 +419,6 @@ export class AutoPricingController {
       );
       return;
     }
-    this.reviewButton.hidden = false;
-    this.reviewButton.lastChild.textContent = `Review ${validChanges.length} price change${validChanges.length === 1 ? "" : "s"}`;
     setStatus(
       this.status,
       `Scan finished. ${validChanges.length} validated change${validChanges.length === 1 ? " is" : "s are"} ready for review.`,
@@ -396,22 +426,37 @@ export class AutoPricingController {
     );
   }
 
+  finishScan() {
+    this.running = false;
+    this.runId = null;
+    this.startButton.disabled = !this.settings.enabled;
+    this.cancelButton.hidden = true;
+    this.cancelButton.disabled = false;
+    for (const control of this.scanSettingsControls) control.disabled = false;
+  }
+
   async cancelScan() {
-    if (!this.running || !this.runId) return;
+    if (!this.running || this.cancelled) return;
     this.cancelled = true;
     this.lookupController?.abort("cancelled");
     this.cancelButton.disabled = true;
     try {
       await chrome.runtime.sendMessage({ type: MESSAGE_TYPES.cancelPriceRun, runId: this.runId });
-    } finally {
-      this.cancelButton.disabled = false;
+    } catch {
+      // Local cancellation still prevents any further lookup in this scan.
     }
   }
 
   recalculateResults() {
     for (const result of this.results) {
+      const previousPrice = result.proposedPrice;
       result.proposedPrice = calculateSuggestedPrice(result.lowestPrice, this.settings);
-      if (result.proposedPrice === null) result.include = false;
+      if (
+        result.proposedPrice === null ||
+        (previousPrice !== result.proposedPrice &&
+          priceReviewFlag(result.currentPrice, result.proposedPrice))
+      )
+        result.include = false;
     }
     this.renderResults();
   }
@@ -425,25 +470,29 @@ export class AutoPricingController {
     );
   }
 
+  updateReviewSelection() {
+    const selectedCount = this.getChangedResults().length;
+    if (this.reviewButton) {
+      this.reviewButton.hidden = this.running || this.cancelled || selectedCount === 0;
+      this.reviewButton.lastChild.textContent = `Review ${selectedCount} price change${selectedCount === 1 ? "" : "s"}`;
+    }
+    if (this.reviewFooter) this.reviewFooter.hidden = this.running || this.cancelled;
+    if (this.reviewCount) this.reviewCount.textContent = `${selectedCount} selected`;
+  }
+
   renderResults() {
     this.resultList.replaceChildren();
     if (this.results.length === 0) return;
-    const selectedCount = this.getChangedResults().length;
-    if (!this.running && this.reviewButton) {
-      this.reviewButton.hidden = selectedCount === 0;
-      this.reviewButton.lastChild.textContent = `Review ${selectedCount} price change${selectedCount === 1 ? "" : "s"}`;
-    }
+    this.updateReviewSelection();
     const heading = element("div", { className: "na-results-heading" }, [
       element("h3", { text: `Scan results (${this.results.length})` }),
-      element("span", { text: `${selectedCount} selected changes` }),
     ]);
     const table = element("table", { className: "na-price-table" });
     const headRow = element("tr", {}, [
+      element("th", { scope: "col", ariaLabel: "Include" }),
       element("th", { scope: "col", text: "Item" }),
       element("th", { scope: "col", text: "Current" }),
-      element("th", { scope: "col", text: "Lowest" }),
       element("th", { scope: "col", text: "Suggested" }),
-      element("th", { scope: "col", text: "Include" }),
     ]);
     table.append(element("thead", {}, headRow));
     const body = element("tbody");
@@ -451,28 +500,35 @@ export class AutoPricingController {
       const checkbox = element("input", {
         type: "checkbox",
         checked: result.include,
-        disabled: result.proposedPrice === null,
+        disabled: this.running || this.cancelled || result.proposedPrice === null,
         ariaLabel: `Include ${result.name}`,
       });
       checkbox.addEventListener("change", () => {
         this.results[index].include = checkbox.checked;
-        const count = this.getChangedResults().length;
-        this.reviewButton.hidden = count === 0;
-        this.reviewButton.lastChild.textContent = `Review ${count} price change${count === 1 ? "" : "s"}`;
-        this.resultList.querySelector(".na-results-heading span").textContent =
-          `${count} selected changes`;
+        this.updateReviewSelection();
       });
+      const flag = priceReviewFlag(result.currentPrice, result.proposedPrice);
       const itemCell = element("td", {}, [
         element("strong", { text: result.name }),
+        flag ? element("small", { className: "na-price-flag", text: flag }) : null,
         result.error ? element("small", { className: "na-error-text", text: result.error }) : null,
       ]);
       body.append(
         element("tr", { className: result.error ? "na-row-error" : "" }, [
-          itemCell,
-          element("td", { text: formatPrice(result.currentPrice) }),
-          element("td", { text: formatPrice(result.lowestPrice) }),
-          element("td", { text: formatPrice(result.proposedPrice) }),
           element("td", {}, checkbox),
+          itemCell,
+          element("td", {
+            text: result.currentPrice === 0 ? "Unlisted" : formatPrice(result.currentPrice),
+          }),
+          element("td", {}, [
+            formatPrice(result.proposedPrice),
+            Number.isSafeInteger(result.lowestPrice)
+              ? element("small", {
+                  className: "na-price-reference",
+                  text: `Lowest ${formatPrice(result.lowestPrice)}`,
+                })
+              : null,
+          ]),
         ]),
       );
     });
@@ -495,7 +551,7 @@ export class AutoPricingController {
   }
 
   async reviewChanges() {
-    if (this.running) return;
+    if (this.running || this.cancelled || !this.settings.enabled) return;
     const plan = this.buildPlan();
     const changedRows = plan.rows.filter((row) => row.include);
     if (!plan.accountContext || changedRows.length === 0) {
@@ -508,6 +564,7 @@ export class AutoPricingController {
 
   openReviewDialog({ plan, changedRows, operationId }) {
     if (this.dialog) return;
+    const dryRun = this.settings.dryRun;
     const dialog = element("dialog", { className: "na-dialog" });
     this.dialog = dialog;
     const confirmation = element("input", { type: "checkbox" });
@@ -518,7 +575,7 @@ export class AutoPricingController {
         className: "na-button na-button--primary",
         disabled: true,
       },
-      this.settings.dryRun ? "Finish dry run" : "Apply and verify prices",
+      dryRun ? "Finish dry run" : "Apply and verify prices",
     );
     confirmation.addEventListener("change", () => {
       applyButton.disabled = !confirmation.checked;
@@ -564,10 +621,10 @@ export class AutoPricingController {
     });
     applyButton.addEventListener("click", async () => {
       applyButton.disabled = true;
-      if (this.settings.dryRun) {
+      if (dryRun) {
         setStatus(
           this.status,
-          `Dry run complete for ${changedRows.length} changes. No prices were submitted.`,
+          `Dry run complete for ${changedRows.length} price change${changedRows.length === 1 ? "" : "s"}. No prices were submitted.`,
           "success",
         );
         close({ force: true });
@@ -630,6 +687,7 @@ export class AutoPricingController {
         });
         outcomeRecorded = true;
         if (!verification.verified) {
+          if (this.recoveryLink) this.recoveryLink.hidden = false;
           setStatus(
             this.status,
             `Price submission returned, but verification failed for ${verification.mismatches.length} item${verification.mismatches.length === 1 ? "" : "s"}. Reload your shop stock before retrying manually.`,
@@ -647,6 +705,7 @@ export class AutoPricingController {
       } catch (error) {
         const uncertain = executionStarted && !outcomeRecorded && executionToken;
         if (uncertain) {
+          if (this.recoveryLink) this.recoveryLink.hidden = false;
           await this.send({
             type: MESSAGE_TYPES.recordVerification,
             operationId,
@@ -661,8 +720,8 @@ export class AutoPricingController {
         } else {
           setStatus(this.status, `${error.message} No automatic retry was attempted.`, "error");
         }
-        setSubmitting(false);
-        if (uncertain) applyButton.disabled = true;
+        if (uncertain) close({ force: true });
+        else setSubmitting(false);
       }
     });
 
@@ -671,7 +730,7 @@ export class AutoPricingController {
         element("div", { className: "na-dialog__header" }, [
           element("div", {}, [
             element("h2", {
-              text: this.settings.dryRun ? "Review dry run" : "Confirm price changes",
+              text: dryRun ? "Review dry run" : "Confirm price changes",
             }),
             element("p", { text: `Account: ${plan.accountContext}` }),
           ]),
@@ -695,14 +754,14 @@ export class AutoPricingController {
         element("label", { className: "na-confirm-row" }, [
           confirmation,
           element("span", {
-            text: this.settings.dryRun
+            text: dryRun
               ? "I reviewed these suggestions and understand that no prices will change."
               : "I reviewed every selected item and authorize this one price update.",
           }),
         ]),
         element("p", {
           className: "na-dialog__note",
-          text: this.settings.dryRun
+          text: dryRun
             ? "Dry run mode will not submit a shop update."
             : "The extension will submit once, fetch your shop stock again, and report success only after exact verification.",
         }),

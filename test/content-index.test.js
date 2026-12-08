@@ -89,6 +89,10 @@ function harness(load, url = "https://www.neopets.com/shops/wizard.phtml") {
         data,
         mounts: 0,
         cleanups: 0,
+        dailyRefreshes: 0,
+        refreshVisibleStatus() {
+          this.dailyRefreshes++;
+        },
         cleanup() {
           this.cleanups++;
         },
@@ -196,4 +200,19 @@ test("the extension can be disabled while cached and reads current settings on r
   h.save(createDefaultData());
   assert.deepEqual(h.focus(), { ok: true });
   assert.equal(h.apps[1].activeTab, "pricing");
+});
+
+test("cooldown changes update the current dashboard without remounting it", async () => {
+  const data = createDefaultData();
+  const h = harness(async () => structuredClone(data));
+  await settle();
+  const item = data.groups[0].items[0];
+  const timestamp = Date.now();
+  data.state[item.id] = { completed: 1, lastCompleted: timestamp, dateKey: "2026-12-08" };
+  data.history.push({ itemId: item.id, timestamp });
+  h.save(data);
+  assert.equal(h.apps.length, 1);
+  assert.equal(h.apps[0].cleanups, 0);
+  assert.equal(h.apps[0].dailyRefreshes, 1);
+  assert.equal(h.apps[0].data.state[item.id].lastCompleted, timestamp);
 });

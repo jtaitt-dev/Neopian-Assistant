@@ -1,11 +1,11 @@
 import { BRAND, MESSAGE_TYPES } from "../shared/constants.js";
 import { compassMark, element, icon, setStatus } from "../shared/dom.js";
 import { applyAppearance, showThemedDialog } from "../shared/appearance.js";
+import { dailyCompletionRule, recordDailyClaim } from "../shared/daily-completion.js";
 import { saveAppData } from "../shared/storage.js";
 import {
   cloneValue,
   getDailyStatus,
-  getNeopianDateKey,
   makeStableItemId,
   parseCooldown,
   sanitizeDaily,
@@ -53,7 +53,7 @@ export class NeopianAssistantApp {
     this.status = null;
     this.activeTab = "dailies";
     this.search = "";
-    this.availabilityFilter = "all";
+    this.availabilityFilter = "ready";
     this.viewportHandler = null;
     this.editing = false;
     this.timer = null;
@@ -99,7 +99,8 @@ export class NeopianAssistantApp {
   }
 
   announce(message, tone = "neutral") {
-    if (this.status) setStatus(this.status, message, tone);
+    const local = this.activeTab === "dailies" && this.content?.querySelector(".na-daily-notice");
+    if (local || this.status) setStatus(local || this.status, message, tone);
   }
 
   async openOptions() {
@@ -131,25 +132,19 @@ export class NeopianAssistantApp {
     const header = element("header", { className: "na-header" }, [
       element("div", { className: "na-brand" }, [
         brandMark,
-        element("div", {}, [
-          element("strong", { className: "na-brand__name", text: BRAND.name }),
-          element("span", {
-            className: "na-brand__tagline",
-            text: "Smarter routines, one visit at a time",
-          }),
-        ]),
+        element("strong", { className: "na-brand__name", text: BRAND.name }),
       ]),
       element("div", { className: "na-header__actions" }, [
         element(
           "button",
           {
             type: "button",
-            className: "na-icon-button",
+            className: "na-button na-button--small",
             ariaLabel: "Open Neopian Assistant settings",
             title: "Settings",
             onClick: () => this.openOptions(),
           },
-          icon("gear"),
+          "Settings",
         ),
         element(
           "button",
@@ -185,9 +180,9 @@ export class NeopianAssistantApp {
     });
     for (const [id, label] of [
       ["dailies", "Dailies"],
-      ["mainShop", "MS Autobuy"],
-      ["pricing", "Auto Pricing"],
-      ["buying", "SW Autobuy"],
+      ["pricing", "Pricing"],
+      ["mainShop", "Kauvara"],
+      ["buying", "Shop Wizard"],
     ]) {
       const tab = element("button", {
         type: "button",
@@ -215,7 +210,6 @@ export class NeopianAssistantApp {
       className: "na-global-status",
       role: "status",
       ariaLive: "polite",
-      text: "Neopian Assistant is ready.",
     });
     const footer = element("footer", { className: "na-footer" }, [
       icon("info"),
@@ -320,33 +314,34 @@ export class NeopianAssistantApp {
       );
       return;
     }
-    const toolbar = element("div", { className: "na-toolbar" });
     const search = element("input", {
       type: "search",
       value: this.search,
-      placeholder: "Search dailies",
+      placeholder: "Find a daily",
       ariaLabel: "Search dailies",
     });
     search.addEventListener("input", () => {
       this.search = search.value;
       this.refreshVisibleStatus();
     });
-    toolbar.append(
-      element("div", { className: "na-search" }, [icon("search"), search]),
-      buttonWithIcon(this.editing ? "Done" : "Manage", this.editing ? "check" : "gear", {
-        className: "na-button na-button--secondary",
-        onClick: () => {
-          this.editing = !this.editing;
-          this.rerenderDailies();
-        },
-      }),
-    );
     this.content.append(
       element("div", { className: "na-dailies-heading" }, [
         element("h2", { text: "Dailies" }),
-        toolbar,
+        element("button", {
+          type: "button",
+          className: "na-text-button",
+          text: this.editing ? "Done" : "Manage",
+          ariaLabel: this.editing ? "Done managing dailies" : "Manage dailies",
+          onClick: () => {
+            this.editing = !this.editing;
+            this.rerenderDailies();
+            this.content
+              .querySelector(".na-dailies-heading button")
+              ?.focus({ preventScroll: true });
+          },
+        }),
       ]),
-      this.createProgressSummary(),
+      element("div", { className: "na-search" }, [icon("search"), search]),
     );
     const filters = element("div", {
       className: "na-filters",
@@ -354,30 +349,30 @@ export class NeopianAssistantApp {
       ariaLabel: "Daily availability",
     });
     for (const [value, label] of [
-      ["all", "All"],
       ["ready", "Ready"],
-      ["cooldown", "On cooldown"],
+      ["cooldown", "Cooldown"],
+      ["all", "All"],
     ]) {
       filters.append(
-        element("button", {
-          type: "button",
-          className: "na-filter",
-          ariaPressed: value === this.availabilityFilter,
-          dataset: { filter: value },
-          text: label,
-          onClick: () => {
-            this.availabilityFilter = value;
-            this.refreshVisibleStatus();
+        element(
+          "button",
+          {
+            type: "button",
+            className: "na-filter",
+            ariaPressed: value === this.availabilityFilter,
+            dataset: { filter: value },
+            onClick: () => {
+              this.availabilityFilter = value;
+              this.refreshVisibleStatus();
+            },
           },
-        }),
+          [label, " ", element("span", { className: "na-filter__count" })],
+        ),
       );
     }
     this.content.append(filters);
     this.content.append(
-      element("p", {
-        className: "na-daily-help",
-        text: "Open with Go. Mark claimed after you finish on Neopets.",
-      }),
+      element("p", { className: "na-daily-notice", role: "status", ariaLive: "polite" }),
     );
 
     if (this.editing) {
@@ -395,10 +390,8 @@ export class NeopianAssistantApp {
     }
 
     const groupsContainer = element("div", { className: "na-groups" });
-    const query = this.search.toLowerCase().trim();
     for (const group of this.data.groups) {
-      const visibleItems = group.items.filter((item) => item.name.toLowerCase().includes(query));
-      if (query && visibleItems.length === 0) continue;
+      const visibleItems = group.items;
       const groupSection = element("section", {
         className: "na-group",
         dataset: { groupIndex: this.data.groups.indexOf(group) },
@@ -408,7 +401,10 @@ export class NeopianAssistantApp {
         {
           type: "button",
           className: "na-group__toggle",
-          ariaExpanded: !group.collapsed || Boolean(query) || this.availabilityFilter !== "all",
+          ariaExpanded:
+            !group.collapsed ||
+            Boolean(this.search.trim()) ||
+            this.availabilityFilter === "cooldown",
           onClick: async () => {
             group.collapsed = !group.collapsed;
             await this.save();
@@ -486,6 +482,7 @@ export class NeopianAssistantApp {
     const state = this.data.state[item.id];
     const status = getDailyStatus(item, state);
     const statusText = this.getStatusText(item, status);
+    const automatic = dailyCompletionRule(item.url)?.id === item.id;
     const image = element("img", {
       className: "na-daily__icon",
       src: item.iconUrl,
@@ -509,11 +506,12 @@ export class NeopianAssistantApp {
         ariaLabel: status.complete
           ? `${item.name} is tracked and currently unavailable`
           : `Mark ${item.name} claimed`,
-        title: status.complete ? statusText : "Mark claimed",
+        title: status.complete ? statusText : "Mark claimed manually",
         disabled: status.complete,
+        hidden: status.complete || (automatic && !this.editing),
         onClick: () => this.claimDaily(item),
       },
-      icon("check"),
+      "Mark claimed",
     );
     const row = element(
       "article",
@@ -528,20 +526,28 @@ export class NeopianAssistantApp {
           element("span", {
             className: "na-daily__status",
             text: statusText,
+            hidden: statusText === "Ready",
             dataset: { dailyStatus: item.id },
           }),
-          item.notes ? element("span", { className: "na-daily__notes", text: item.notes }) : null,
+          item.notes || automatic
+            ? element("span", {
+                className: "na-daily__notes",
+                text: [automatic ? "Auto-tracked" : "", item.notes].filter(Boolean).join(" · "),
+              })
+            : null,
         ]),
-        element(
-          "a",
-          {
-            className: "na-button na-button--secondary na-button--small",
-            href: item.url,
-            ariaLabel: `Go to ${item.name}`,
-          },
-          [icon("external"), "Go"],
-        ),
-        checkButton,
+        element("div", { className: "na-daily__actions" }, [
+          element(
+            "a",
+            {
+              className: "na-button na-button--secondary na-button--small",
+              href: item.url,
+              ariaLabel: `Open ${item.name}`,
+            },
+            ["Open", icon("external")],
+          ),
+          checkButton,
+        ]),
       ],
     );
     if (this.editing) {
@@ -597,7 +603,7 @@ export class NeopianAssistantApp {
 
   getStatusText(item, status) {
     if (status.availableAt && status.complete) {
-      return `Claimed · available in ${formatRemaining(status.availableAt - Date.now())}`;
+      return `Ready in ${formatRemaining(status.availableAt - Date.now())}`;
     }
     if (status.complete) return "Claimed";
     const cooldown = parseCooldown(item.cooldown);
@@ -608,24 +614,12 @@ export class NeopianAssistantApp {
 
   async claimDaily(item) {
     if (this.pendingDailyClaims.has(item.id)) return;
-    const currentStatus = getDailyStatus(item, this.data.state[item.id]);
-    if (currentStatus.complete) {
+    if (!recordDailyClaim(this.data, item)) {
       this.announce(`${item.name} is already tracked until its cooldown ends.`, "neutral");
       return;
     }
     this.pendingDailyClaims.add(item.id);
     try {
-      const previous = this.data.state[item.id] ?? {
-        completed: 0,
-        lastCompleted: null,
-        dateKey: null,
-      };
-      const today = getNeopianDateKey();
-      const completed = previous.dateKey === today ? previous.completed + 1 : 1;
-      const timestamp = Date.now();
-      this.data.state[item.id] = { completed, lastCompleted: timestamp, dateKey: today };
-      this.data.history.unshift({ itemId: item.id, timestamp });
-      this.data.history = this.data.history.slice(0, 100);
       await this.save();
       this.announce(`${item.name} claim tracked.`, "success");
       if (this.content) this.refreshVisibleStatus();
@@ -633,16 +627,6 @@ export class NeopianAssistantApp {
       this.pendingDailyClaims.delete(item.id);
       if (this.content) this.refreshVisibleStatus();
     }
-  }
-
-  createProgressSummary() {
-    return element("section", { className: "na-availability", ariaLabel: "Routine availability" }, [
-      element("div", { className: "na-availability__counts" }, [
-        element("strong", { dataset: { readyCount: "" } }),
-        element("span", { dataset: { cooldownCount: "" } }),
-      ]),
-      element("progress", { value: 0, max: 1, ariaLabel: "Routines ready" }),
-    ]);
   }
 
   rerenderDailies() {
@@ -662,6 +646,8 @@ export class NeopianAssistantApp {
   refreshVisibleStatus() {
     if (this.activeTab !== "dailies" || !this.content || !this.data.settings.dailiesEnabled) return;
     const query = this.search.toLowerCase().trim();
+    const focused = document.activeElement;
+    const focusedRow = focused?.closest?.(".na-daily");
     let ready = 0;
     let cooldown = 0;
     let visibleTotal = 0;
@@ -674,10 +660,14 @@ export class NeopianAssistantApp {
         if (status.complete) cooldown += 1;
         else ready += 1;
         const text = this.getStatusText(item, status);
-        row.querySelector(".na-daily__status").textContent = text;
+        const statusLabel = row.querySelector(".na-daily__status");
+        statusLabel.textContent = text;
+        statusLabel.hidden = text === "Ready";
         row.classList.toggle("na-daily--complete", status.complete);
         const check = row.querySelector(".na-check-button");
         check.disabled = status.complete || this.pendingDailyClaims.has(item.id);
+        check.hidden =
+          status.complete || (!this.editing && dailyCompletionRule(item.url)?.id === item.id);
         check.classList.toggle("na-check-button--complete", status.complete);
         check.setAttribute(
           "aria-label",
@@ -685,28 +675,25 @@ export class NeopianAssistantApp {
             ? `${item.name} is tracked and currently unavailable`
             : `Mark ${item.name} claimed`,
         );
-        check.title = status.complete ? text : "Mark claimed";
+        check.title = status.complete ? text : "Mark claimed manually";
         row.hidden =
           !item.name.toLowerCase().includes(query) ||
-          (this.availabilityFilter === "ready" && status.complete) ||
-          (this.availabilityFilter === "cooldown" && !status.complete);
+          (!this.editing &&
+            ((this.availabilityFilter === "ready" && status.complete) ||
+              (this.availabilityFilter === "cooldown" && !status.complete)));
         if (!row.hidden) visible += 1;
       }
       visibleTotal += visible;
       section.hidden = visible === 0 && !this.editing;
-      const expanded = !group.collapsed || Boolean(query) || this.availabilityFilter !== "all";
+      const expanded = !group.collapsed || Boolean(query) || this.availabilityFilter === "cooldown";
       section.querySelector(".na-group__toggle").setAttribute("aria-expanded", String(expanded));
       section.querySelector(".na-daily-list").hidden = !expanded;
       section.querySelector(".na-group__count").textContent = String(visible);
     }
-    const summary = this.content.querySelector(".na-availability");
-    if (summary) {
-      summary.querySelector("[data-ready-count]").textContent = `${ready} ready`;
-      summary.querySelector("[data-cooldown-count]").textContent = `${cooldown} on cooldown`;
-      summary.querySelector("progress").max = Math.max(1, ready + cooldown);
-      summary.querySelector("progress").value = ready;
-    }
+    const counts = { ready, cooldown, all: ready + cooldown };
     for (const button of this.content.querySelectorAll("[data-filter]")) {
+      const count = button.querySelector(".na-filter__count");
+      count.textContent = counts[button.dataset.filter];
       button.setAttribute(
         "aria-pressed",
         String(button.dataset.filter === this.availabilityFilter),
@@ -714,6 +701,11 @@ export class NeopianAssistantApp {
     }
     const empty = this.content.querySelector(".na-filter-empty");
     if (empty) empty.hidden = visibleTotal > 0 || this.editing;
+    if (focusedRow?.closest("[hidden]")) {
+      this.content.querySelector('.na-filter[aria-pressed="true"]')?.focus({ preventScroll: true });
+    } else if (focusedRow && focused.hidden) {
+      focusedRow.querySelector("a")?.focus({ preventScroll: true });
+    }
   }
 
   async moveDaily(group, itemId, direction) {

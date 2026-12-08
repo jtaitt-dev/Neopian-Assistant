@@ -37,9 +37,12 @@ test("manifest loads the intended isolated-world entry points only", () => {
 });
 
 test("CI uploads the synchronized production build and versioned release archive", () => {
-  const releaseName = `neopian-assistant-${manifest.version}`;
-  assert.match(ciWorkflow, new RegExp(`name: ${releaseName.replaceAll(".", "\\.")}`));
-  assert.match(ciWorkflow, new RegExp(`release/${releaseName.replaceAll(".", "\\.")}\\.zip`));
+  assert.match(ciWorkflow, /require\('\.\/src\/manifest\.json'\)\.version/);
+  assert.match(ciWorkflow, /name: neopian-assistant-\$\{\{ steps\.version\.outputs\.version \}\}/);
+  assert.match(
+    ciWorkflow,
+    /release\/neopian-assistant-\$\{\{ steps\.version\.outputs\.version \}\}\.zip/,
+  );
   assert.match(ciWorkflow, /(?:^|\n)\s+dist\/\s*(?:\n|$)/);
 });
 
@@ -51,7 +54,7 @@ test("tagged releases verify, package, and publish the synchronized archive", ()
   assert.match(releaseWorkflow, /test "v\$\{version\}" = "\$\{GITHUB_REF_NAME\}"/);
 });
 
-test("dashboard replaces the standalone Progress tab with MS Autobuy", () => {
-  assert.match(appSource, /\["mainShop", "MS Autobuy"\]/);
+test("dashboard uses the destination name for the Kauvara tool", () => {
+  assert.match(appSource, /\["mainShop", "Kauvara"\]/);
   assert.doesNotMatch(appSource, /\["progress", "Progress"\]/);
 });

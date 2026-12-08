@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseHTML } from "linkedom";
 import { AutoBuyController } from "../src/content/auto-buy.js";
-import { AutoPricingController } from "../src/content/auto-pricing.js";
+import { AutoPricingController, priceReviewFlag } from "../src/content/auto-pricing.js";
 import { MainShopAutoBuyController } from "../src/content/main-shop-auto-buy.js";
+import { createDefaultData } from "../src/shared/storage.js";
 
 const candidate = {
   itemName: "Healing Potion I",
@@ -26,11 +28,14 @@ const mainShopCandidate = {
 };
 const matchingMainShopHtml = `<!doctype html><html><body><form name="items_for_sale"><div class="shop-grid"><div class="shop-item"><div class="item-img" data-name="Test Healing Potion" data-price="1,922" data-link="/haggle.phtml?obj_info_id=12345&stock_id=987654321&g=1"></div><p class="item-name"><b>Test Healing Potion</b></p><p class="item-stock">11 in stock</p><p class="item-stock">Cost: 1,922 NP</p></div></div></form></body></html>`;
 
-function installDom() {
-  const { document, window } = parseHTML("<!doctype html><html><body></body></html>");
+function installDom(html = "<!doctype html><html><body></body></html>") {
+  const { document, window } = parseHTML(html);
   const originalCreateElement = document.createElement.bind(document);
   document.createElement = (tagName) => {
     const node = originalCreateElement(tagName);
+    if (tagName.toLowerCase() === "select") {
+      Object.defineProperty(node, "value", { writable: true });
+    }
     if (tagName.toLowerCase() === "dialog") {
       node.showModal = () => {
         node.open = true;
@@ -518,8 +523,11 @@ test("SW Autobuy finds a confirmed listing across all eight sections and purchas
       return { ok: true };
     };
     controller.openReviewDialog(candidate);
+    const closed = new Promise((resolve) =>
+      controller.dialog.addEventListener("close", resolve, { once: true }),
+    );
     await confirmDialog(document, "Buy one item");
-    await new Promise((resolve) => setImmediate(resolve));
+    await closed;
     assert.equal(wizardFetches, 8);
     assert.equal(messages.filter((type) => type === "shop.authorizePurchaseRecheck").length, 7);
     assert.equal(messages.filter((type) => type === "shop.purchaseItem").length, 1);
@@ -591,6 +599,75 @@ test("SW Autobuy stops after eight missing sections without sending a purchase",
   }
 });
 
+test("pricing flags new listings and reductions of at least half", () => {
+  assert.equal(priceReviewFlag(0, 500), "Would list item");
+  assert.equal(priceReviewFlag(1000, 500), "50% reduction");
+  assert.equal(priceReviewFlag(1000, 501), "");
+  assert.equal(priceReviewFlag(1000, 1000), "");
+  assert.equal(priceReviewFlag(0, null), "");
+});
+
+test("Auto Pricing holds a scan's edited settings and can cancel before storage finishes", async () => {
+  const previous = {
+    document: globalThis.document,
+    window: globalThis.window,
+    Node: globalThis.Node,
+    chrome: globalThis.chrome,
+  };
+  const fixture = readFileSync(new URL("./fixtures/shop-stock-page.html", import.meta.url), "utf8");
+  const dom = installDom(fixture);
+  globalThis.document = dom.document;
+  globalThis.window = { location: { href: "https://www.neopets.com/market.phtml?type=your" } };
+  globalThis.Node = dom.window.Node;
+  const messages = [];
+  globalThis.chrome = {
+    runtime: {
+      sendMessage: async (message) => {
+        messages.push(message.type);
+        return { ok: true };
+      },
+    },
+  };
+  try {
+    const data = createDefaultData();
+    data.settings.autoPricing.enabled = true;
+    let completeSave;
+    let saves = 0;
+    const controller = new AutoPricingController({
+      data,
+      save: () => {
+        saves++;
+        return new Promise((resolve) => {
+          completeSave = resolve;
+        });
+      },
+      announce: () => undefined,
+    });
+    const panel = document.createElement("div");
+    document.body.append(panel);
+    controller.render(panel);
+    const limit = panel.querySelector('input[max="25"]');
+    limit.value = "1";
+    controller.startButton.click();
+    assert.equal(data.settings.autoPricing.maxItems, 1);
+    assert.equal(controller.startButton.disabled, true);
+    assert.equal(controller.cancelButton.hidden, false);
+    assert.equal(limit.disabled, true);
+    controller.startButton.click();
+    assert.equal(saves, 1);
+    await controller.cancelScan();
+    completeSave();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(messages, ["shop.cancelPriceRun"]);
+    assert.match(controller.status.textContent, /scan cancelled/i);
+    assert.equal(controller.startButton.disabled, false);
+    assert.equal(controller.reviewButton.hidden, true);
+    assert.equal(limit.disabled, false);
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
 test("Auto Pricing dry run never sends a price-update message", async () => {
   const previous = {
     document: globalThis.document,
@@ -639,6 +716,7 @@ test("Auto Pricing dry run never sends a price-update message", async () => {
       changedRows: [row],
       operationId: "4b56a9ee-1432-4b39-a3fb-1df34b8a3e42",
     });
+    controller.settings.dryRun = false;
     await confirmDialog(document, "Finish dry run");
     assert.equal(messages, 0);
     assert.match(controller.status.textContent, /No prices were submitted/i);

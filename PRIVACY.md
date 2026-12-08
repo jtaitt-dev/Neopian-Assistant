@@ -13,7 +13,7 @@ advertising, tracking SDK, developer-operated server, or remotely hosted executa
 | Data                                                       | When read                                              | Purpose                                                                     |
 | ---------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
 | Settings and routines                                      | Startup and settings changes                           | Render enabled features and sanitize or migrate local data.                 |
-| Completion state and history                               | Dashboard display and explicit completion changes      | Show local daily status and progress.                                       |
+| Completion state and history                               | Supported site confirmations and manual claim controls | Show local daily status and progress.                                       |
 | Current Neopets page URL                                   | Popup, content startup, and runtime messages           | Limit each feature to its exact supported page.                             |
 | Visible signed-in account name                             | A price scan or fresh price review                     | Bind Auto Pricing to the account visible on the user's own shop-stock page. |
 | Shop item IDs, names, field names, and prices              | Own shop-stock page and fresh pricing verification     | Build, compare, submit, and verify an exact reviewed price plan.            |

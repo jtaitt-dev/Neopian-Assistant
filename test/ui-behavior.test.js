@@ -50,8 +50,8 @@ function dailyApp(t) {
   return { ...dom, app, data };
 }
 
-test("new dashboards use 480px while existing widths survive sanitation", () => {
-  assert.equal(createDefaultData().settings.panel.width, 480);
+test("new dashboards use 440px while existing widths survive sanitation", () => {
+  assert.equal(createDefaultData().settings.panel.width, 440);
   const existing = createDefaultData();
   existing.settings.panel.width = 390;
   assert.equal(sanitizeAppData(existing).settings.panel.width, 390);
@@ -87,8 +87,14 @@ test("availability counts include hidden groups and filters combine with search"
   data.groups[0].collapsed = true;
   app.rerenderDailies();
   const total = data.groups.reduce((sum, group) => sum + group.items.length, 0);
-  assert.equal(app.content.querySelector("[data-ready-count]").textContent, `${total - 1} ready`);
-  assert.equal(app.content.querySelector("[data-cooldown-count]").textContent, "1 on cooldown");
+  assert.equal(
+    app.content.querySelector('[data-filter="ready"] .na-filter__count').textContent,
+    String(total - 1),
+  );
+  assert.equal(
+    app.content.querySelector('[data-filter="cooldown"] .na-filter__count').textContent,
+    "1",
+  );
   app.availabilityFilter = "cooldown";
   app.refreshVisibleStatus();
   assert.deepEqual(
@@ -113,20 +119,23 @@ test("availability counts include hidden groups and filters combine with search"
 test("timer updates preserve the search, focused claim control, and scroll position", (t) => {
   const { app, document, data } = dailyApp(t);
   const search = app.content.querySelector('input[type="search"]');
-  const check = app.content.querySelector(".na-check-button");
+  const check = app.content.querySelector(".na-check-button:not([hidden])");
   const row = check.closest(".na-daily");
   check.focus();
   app.content.scrollTop = 172;
   app.refreshVisibleStatus();
-  assert.equal(document.activeElement, check);
+  assert.ok(document.activeElement === check);
   assert.equal(app.content.querySelector('input[type="search"]'), search);
   assert.equal(app.content.scrollTop, 172);
-  const item = data.groups[0].items[0];
+  const item = data.groups
+    .flatMap((group) => group.items)
+    .find(({ id }) => id === row.dataset.dailyId);
   data.state[item.id] = { completed: 1, lastCompleted: Date.now(), dateKey: getNeopianDateKey() };
   app.refreshVisibleStatus();
   assert.equal(row.querySelector(".na-check-button"), check);
   assert.equal(check.disabled, true);
-  assert.match(row.querySelector(".na-daily__status").textContent, /available in/);
+  assert.match(row.querySelector(".na-daily__status").textContent, /Ready in/);
+  assert.equal(document.activeElement.dataset.filter, "ready");
 });
 
 test("search typing updates the list without replacing the input", (t) => {
@@ -244,7 +253,7 @@ test("configuration preserves mode controls and expands missing setup without pe
       open = value;
     },
   });
-  assert.equal(configuration.querySelector(".na-tool-modes").querySelectorAll("input").length, 2);
+  assert.equal(configuration.querySelectorAll("details input").length, 2);
   assert.equal(configuration.querySelector("details").hasAttribute("open"), true);
   assert.equal(configuration.querySelector("details textarea"), field);
   configuration.querySelector("details").open = false;
